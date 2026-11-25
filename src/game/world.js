@@ -6,6 +6,9 @@ import { GRIDS, DEFAULT_GRID, dirName } from './grids.js';
 import { FACE_DIRS, createBlockGeometry, createBlockMaterials, FACING_STEP, facingCode } from './geometry.js';
 import { ClusterBodies, addSmoothShape } from './clusterBody.js';
 import { BlockBatch } from './blockBatch.js';
+import NEW_WORLD from '../data/worlds/new.json' with { type: 'json' };
+import CLASSIC_WORLD from '../data/worlds/classic.json' with { type: 'json' };
+import { TRANSFORMS } from './transforms.js';
 import { SOLID_TYPES, stepFog, stepGroups, stepSink, stepWater } from './sim.js';
 import { STAGES, STAGE_KEYS, STAGE_TYPE_KEYS, mulberry32, newGenContext } from './worldgen.js';
 import { CreatureEyes, orientCreature } from './creature.js';
@@ -16,18 +19,15 @@ import { CreatureEyes, orientCreature } from './creature.js';
  */
 export const STEP_FRACTION = 1;
 
-/** Plant matter: eaten, it comes out as Slop (excretedType). */
-const PLANT_TYPES = new Set([BLOCK.WOOD, BLOCK.LEAVES, BLOCK.BERRY, BLOCK.MOSS]);
-
 /**
  * What an item of `type` in a block of `holder`'s type comes out as when excreted (World.excrete):
- * digested, as the holder's type says (blocks.js excretes: a Crawly's Glop comes out as Plop, a
- * Squirmy's Plop as Dirt), else eaten creatures as Glop, plant matter (PLANT_TYPES) as Slop, and
- * Crystal as Stone. A non-creature (Wood: Water) gives back what it holds.
+ * digested, as the holder's type says (blocks.json excretes: a Crawly's Glop comes out as Plop, a
+ * Squirmy's Plop as Dirt), else as the food's own digestsTo (plant matter: Slop; Crystal: Stone),
+ * else eaten creatures as Glop and the rest as eaten. A non-creature (Wood: Water) gives back what it holds.
  */
 export function excretedType(holder, type) {
   if (!isCreature(holder)) return type;
-  return blockProps(holder).excretes?.[type] ?? (isCreature(type) ? BLOCK.GLOP : PLANT_TYPES.has(type) ? BLOCK.SLOP : type === BLOCK.CRYSTAL ? BLOCK.STONE : type);
+  return blockProps(holder).excretes?.[type] ?? blockProps(type).digestsTo ?? (isCreature(type) ? BLOCK.GLOP : type);
 }
 
 /**
@@ -55,78 +55,7 @@ export const SKY_RADIUS_CM = 50;
 /** "sky" seeding gives up on a seed after this many tries landing on taken cells. */
 const SKY_TRIES = 50;
 
-/** The "New" scene before the staged generator (worldgen.js): every line an accretion step. Kept as an example of the format. */
-export const CLASSIC_SCENE_TEMPLATE = [
-  //Geode
-  { type: BLOCK.VOID, clusters: null, count: 20, shells: null, sizeDistribution: 'uniform', growth: "worm", addTo: "world" },
-  { type: BLOCK.VOID, clusters: null, count: null, shells: 2, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  { type: BLOCK.CRYSTAL, clusters: null, count: null, shells: 1, sizeDistribution: 'random', growth: "uniform", addTo: "world" },
-  { type: BLOCK.STONE, clusters: null, count: null, shells: 1, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  //Bury geode
-  { type: BLOCK.DIRT, clusters: null, count: null, shells: 1, sizeDistribution: 'uniform', growth: "random", addTo: "world" },
-  { type: BLOCK.DIRT, clusters: null, count: null, shells: 1, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  //Tunnels
-  { type: BLOCK.VOID, clusters: 2, count: 80, shells: null, sizeDistribution: 'uniform', growth: "tree", addTo: "world" },
-  //Crust
-  { type: BLOCK.STONE, count: 5, clusters: 30, shells: null, sizeDistribution: 'random', growth: "random", addTo: "world" },
-  { type: BLOCK.STONE, count: 5, clusters: 30, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  { type: BLOCK.CRYSTAL, count: 20, clusters: 5, shells: null, sizeDistribution: 'random', growth: "uniform", addTo: "world" },
-  { type: BLOCK.STONE, count: 10, clusters: 30, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  //Soil
-  { type: BLOCK.DIRT, count: 30, clusters: 20, shells: null, sizeDistribution: 'random', growth: "random", addTo: "world" },
-  { type: BLOCK.STONE, count: 20, clusters: 20, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  { type: BLOCK.WOOD, count: 30, clusters: 6, shells: null, sizeDistribution: 'random', growth: "tree", addTo: "world" },
-  { type: BLOCK.DIRT, count: 10, clusters: 30, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  { type: BLOCK.MOSS, count: 500, clusters: 80, shells: null, sizeDistribution: 'random', growth: "uniform", addTo: "world" },
-  //Water and creatures
-  { type: BLOCK.WATER, count: 100, clusters: 5, shells: null, sizeDistribution: 'random', growth: "random", addTo: "world" },
-  { type: BLOCK.CRAWLY, count: 10, clusters: 5, shells: null, sizeDistribution: 'random', growth: "worm", addTo: "world" },
-  { type: BLOCK.BUZZY, count: 5, clusters: 5, shells: null, sizeDistribution: 'random', growth: "worm", addTo: "world" },
-  { type: BLOCK.SQUIRMY, count: 10, clusters: 3, shells: null, sizeDistribution: 'random', growth: "worm", addTo: "world" },
-  { type: BLOCK.SLITHER, count: 3, clusters: 1, shells: null, sizeDistribution: 'random', growth: "worm", addTo: "world" },
-  { type: BLOCK.VOID, deleteAll: true },
-  //Fog and clouds
-  { type: BLOCK.FOG, clusters: null, count: null, shells: 2, sizeDistribution: 'uniform', growth: "uniform", addTo: "world" },
-  { type: BLOCK.NIMBUS, clusters: 4, count: 100, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "sky" },
-];
-
-/**
- * The "New" scene: a staged world (worldgen.js): a big ball, with a thin ring around it held
- * on by spokes. Geodes (a Void hollow lined with Crystal, in a Stone shell) and boulders are buried in Dirt,
- * Moss covers part of the surface, trees grow on it, Water lies in its hollows, and creatures
- * roam it; then a layer of Fog, and clouds (an accretion step). Sizes are in cm; the `shape`
- * sets the world's size.
- */
-export const NEW_SCENE_TEMPLATE = [
-  // a big round world, and a thin ring around it
-  { stage: 'shape', form: 'ball', radius: 23, relief: 3, reliefSize: 9 },
-  { stage: 'shape', form: 'torus', radius: 38, tube: 5, relief: 1.5, reliefSize: 7 },
-  // Geodes: Void, lined with Crystal, in Stone
-  { stage: 'bodies', count: 3, lumpiness: 0.25, cover: 2, layers: [{ type: BLOCK.VOID, size: [2.5, 4] }, { type: BLOCK.CRYSTAL, size: 2 }, { type: BLOCK.STONE, size: 2 }] },
-  // Boulders
-  { stage: 'bodies', count: 12, lumpiness: 0.35, cover: 2, layers: [{ type: BLOCK.STONE, size: [1.5, 4] }] },
-  // …all buried in Dirt
-  { stage: 'fill', type: BLOCK.DIRT },
-  // the ring held on by Stone spokes
-  { stage: 'spokes', type: BLOCK.STONE, count: 4, width: 4 },
-  // lakes on the inner world (before Moss and trees: they keep to dry land)
-  { stage: 'lakes', type: BLOCK.WATER, part: 0, count: 4, radius: [5, 9], depth: [1.5, 3], spacing: 16 },
-  // Surface: Moss in patches, then trees and pools
-  { stage: 'cover', type: BLOCK.MOSS, on: [BLOCK.DIRT], fraction: 0.5, patchSize: 5 },
-  { stage: 'trees', type: BLOCK.WOOD, count: 12, height: [3, 6], branches: [4, 10], spacing: 6 },
-  { stage: 'pools', type: BLOCK.WATER, count: 5, size: [15, 35], spacing: 10 },
-  // Fauna
-  { stage: 'fauna', type: BLOCK.CRAWLY, count: 16 },
-  { stage: 'fauna', type: BLOCK.BUZZY, count: 8 },
-  { stage: 'fauna', type: BLOCK.GLOWY, count: 5 },
-  { stage: 'fauna', type: BLOCK.SQUIRMY, count: 5, length: [3, 5] },
-  { stage: 'fauna', type: BLOCK.SLITHER, count: 2, length: [3, 5] },
-  // Fog (the geodes' Void still fills their hollows, so none goes in; it's cleared at the end) and clouds
-  { stage: 'shell', type: BLOCK.FOG, thickness: 3 },
-  { type: BLOCK.NIMBUS, clusters: 4, count: 100, shells: null, sizeDistribution: 'uniform', growth: "uniform", addTo: "sky" },
-];
-
-/** The properties a template line may have (see NEW_SCENE_TEMPLATE). */
+/** The properties a template line may have (see NEW_SCENE_TEMPLATE: src/data/worlds/new.json). */
 const TEMPLATE_KEYS = ['type', 'count', 'clusters', 'shells', 'sizeDistribution', 'growth', 'addTo', 'deleteAll'];
 
 /**
@@ -195,6 +124,24 @@ export function parseTemplate(data) {
   const seed = Array.isArray(data) || !Number.isInteger(data.seed) ? undefined : data.seed;
   return { template, grid, seed };
 }
+
+/** A built-in world template file (src/data/worlds/), read like one the player loads; a mistake in it throws. */
+function builtInTemplate(data, file) {
+  const r = parseTemplate(data);
+  if (r.error) throw new Error(`${file}: ${r.error}`);
+  return r.template;
+}
+
+/**
+ * The "New" scene (src/data/worlds/new.json; edit it there): a staged world (worldgen.js): a big
+ * ball, with a thin ring around it held on by spokes. Geodes (a Void hollow lined with Crystal,
+ * in a Stone shell) and boulders are buried in Dirt, Moss covers part of the surface, trees grow
+ * on it, Water lies in its hollows, and creatures roam it; then a layer of Fog, and clouds (an
+ * accretion step). Sizes are in cm; the `shape` sets the world's size.
+ */
+export const NEW_SCENE_TEMPLATE = builtInTemplate(NEW_WORLD, 'worlds/new.json');
+/** The "New" scene before the staged generator (src/data/worlds/classic.json): every line an accretion step. Kept as an example of the format. */
+export const CLASSIC_SCENE_TEMPLATE = builtInTemplate(CLASSIC_WORLD, 'worlds/classic.json');
 
 /** Whether parsed JSON looks like a save file (World.toJSON): the save format, or a list of blocks with x, y, z and type. */
 export function isSaveData(data) {
@@ -1500,7 +1447,7 @@ export class World {
     for (const b of [...body].reverse()) this.remove(b.x, b.y, b.z); // (tail first: no segments break off as creatures)
     const glop = [];
     for (const c of cells) {
-      if (!this.add(c.x, c.y, c.z, BLOCK.GLOP)) continue;
+      if (!this.add(c.x, c.y, c.z, TRANSFORMS.death.becomes)) continue; // (transforms.json death: Glop)
       const g = this.get(c.x, c.y, c.z);
       this.setSmooth(g, true); // (a soft heap, like an excreted block)
       this.appear(g, c);
@@ -1518,7 +1465,7 @@ export class World {
     if (this.blocks.get(cellKey(block.x, block.y, block.z)) !== block) return null;
     const { x, y, z } = block;
     this.remove(x, y, z);
-    if (!this.add(x, y, z, BLOCK.GLOP)) return null;
+    if (!this.add(x, y, z, TRANSFORMS.death.becomes)) return null; // (transforms.json death: Glop)
     const g = this.get(x, y, z);
     this.setSmooth(g, true);
     this.appear(g, { x, y, z });
@@ -2135,7 +2082,7 @@ export class World {
     if (block.type === BLOCK.WOOD) return block.quench != null ? { quench: block.quench } : {}; // (a tree's Quench: sim.js stepWood)
     if (!isCreature(block.type) || block.hp == null) return {};
     return {
-      hp: block.hp, sate: block.sate, quench: block.quench,
+      hp: block.hp, sate: block.sate, quench: block.quench, ...(block.breath != null && { breath: block.breath }),
       ...(block.hungerIn != null && { hungerIn: block.hungerIn }),
       ...(block.thirstIn != null && { thirstIn: block.thirstIn }),
       ...(block.flight != null && { flight: block.flight }),
@@ -2146,7 +2093,7 @@ export class World {
   _loadNeeds(b, r) {
     if (b.type === BLOCK.WOOD && Number.isFinite(Number(r?.quench)) && r.quench !== null) b.quench = Number(r.quench);
     if (!isCreature(b.type)) return;
-    for (const k of ['hp', 'sate', 'quench', 'hungerIn', 'thirstIn', 'flight']) if (Number.isFinite(Number(r?.[k])) && r[k] !== null) b[k] = Number(r[k]);
+    for (const k of ['hp', 'sate', 'quench', 'breath', 'hungerIn', 'thirstIn', 'flight']) if (Number.isFinite(Number(r?.[k])) && r[k] !== null) b[k] = Number(r[k]);
   }
 
   /** One block's saved fields (creatures also save facing, behavior, and so on). */

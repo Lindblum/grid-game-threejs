@@ -205,6 +205,16 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .debug-table td { font-family: ui-monospace, Consolas, monospace; padding: 1px 0; overflow-wrap: anywhere; }
 .debug-log { min-height: 40px; max-height: 40vh; overflow: auto; font-family: ui-monospace, Consolas, monospace; }
 .debug-log .log-time { color: var(--muted); }
+/* Debug → Graphs: the line graph, its legend (click: show / hide a series) and the Log scale switch */
+.debug-graph canvas { display: block; width: 100%; }
+.graph-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
+.graph-legend button { background: none; border: 0; color: inherit; font: inherit; padding: 1px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.graph-legend button b { font-family: ui-monospace, Consolas, monospace; font-weight: 400; color: var(--muted); }
+.graph-legend button.off { opacity: 0.35; }
+.graph-key { display: inline-block; width: 14px; border-top: 3px solid; }
+.graph-icon { width: 18px; height: 18px; }
+.graph-key.dashed { border-top-style: dashed; }
+.graph-log { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); cursor: pointer; }
 .debug-log .log-info { color: #9cc8ff; }
 .debug-log .log-warn { color: #ffd166; }
 .debug-log .log-error { color: #ff8a80; }

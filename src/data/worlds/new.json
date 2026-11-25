@@ -1,0 +1,22 @@
+{
+  "about": "The New scene: a staged world (worldgen.js STAGES): a big ball with a thin ring held on by spokes; geodes and boulders buried in Dirt; Moss, trees and pools on the surface; lakes; critters; then a layer of Fog and clouds. Sizes in cm.",
+  "template": [
+    {"note":"a big round world, and a thin ring around it","stage":"shape","form":"ball","radius":23,"relief":3,"reliefSize":9},
+    {"stage":"shape","form":"torus","radius":38,"tube":5,"relief":1.5,"reliefSize":7},
+    {"note":"Geodes: Void, lined with Crystal, in Stone","stage":"bodies","count":3,"lumpiness":0.25,"cover":2,"layers":[{"type":"VOID","size":[2.5,4]},{"type":"CRYSTAL","size":2},{"type":"STONE","size":2}]},
+    {"note":"Boulders","stage":"bodies","count":12,"lumpiness":0.35,"cover":2,"layers":[{"type":"STONE","size":[1.5,4]}]},
+    {"note":"…all buried in Dirt","stage":"fill","type":"DIRT"},
+    {"note":"the ring held on by Stone spokes","stage":"spokes","type":"STONE","count":4,"width":4},
+    {"note":"lakes on the inner world (before Moss and trees: they keep to dry land)","stage":"lakes","type":"WATER","part":0,"count":4,"radius":[5,9],"depth":[1.5,3],"spacing":16},
+    {"note":"Surface: Moss in patches, then trees and pools","stage":"cover","type":"MOSS","on":["DIRT"],"fraction":0.5,"patchSize":5},
+    {"stage":"trees","type":"WOOD","count":12,"height":[3,6],"branches":[4,10],"spacing":6},
+    {"stage":"pools","type":"WATER","count":5,"size":[15,35],"spacing":10},
+    {"note":"Fauna","stage":"fauna","type":"CRAWLY","count":16},
+    {"stage":"fauna","type":"BUZZY","count":8},
+    {"stage":"fauna","type":"GLOWY","count":5},
+    {"stage":"fauna","type":"SQUIRMY","count":5,"length":[3,5]},
+    {"stage":"fauna","type":"SLITHER","count":2,"length":[3,5]},
+    {"note":"Fog (the geodes' Void still fills their hollows, so none goes in; it's cleared at the end) and clouds","stage":"shell","type":"FOG","thickness":3},
+    {"type":"NIMBUS","clusters":4,"count":100,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"sky"}
+  ]
+}

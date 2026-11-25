@@ -1,23 +1,21 @@
-// Writes docs/ecology.html: the game's ecological economy as a graph. Every block type is a
+// Writes tools/ecology.html: the game's ecological economy as a graph. Every block type is a
 // draggable tile; arrows show what it takes part in:
 //   Consume  food -> critter (its diet; also trees drinking Water, Dirt and Plop soaking it up)
 //   Excrete  critter -> what that food comes out as (World.excrete / excretedType), and its Eggs
 //   Grow     parent -> child (trees grow Wood, Leaves, Berries; Dirt -> Moss, Plop -> Wood when
 //            watered; Eggs hatch; Nimbus rains; a Glowy grows a segment on a Berry)
 //   Becomes  death and withering (a dead critter -> Glop; a dry tree's Leaves / Berries -> Slop)
-// Consume and Excrete are read from blocks.js (diet, excretes), so they stay current; Grow and
-// Becomes mirror rules in sim.js / world.js / needs.js, listed below: keep them in step.
+// Everything is read from src/data (blocks.json: diet, excretes, digestsTo, growsOnBerry;
+// transforms.json: soaking, trees, drips, hatching, death), so it stays current.
 // Run: npm run docs:ecology
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { BLOCK, BLOCK_TYPES, blockProps } from '../src/game/blocks.js';
 
 const K = (key) => BLOCK[key];
 const CREATURES = BLOCK_TYPES.filter((t) => t.creature).map((t) => t.id);
 const isCreature = (id) => CREATURES.includes(id);
-// (world.js PLANT_TYPES and excretedType: eaten plants come out as Slop, creatures as Glop, Crystal as Stone)
-const PLANT_TYPES = [K('WOOD'), K('LEAVES'), K('BERRY'), K('MOSS')];
-const excretedType = (holder, type) => blockProps(holder).excretes?.[type]
-  ?? (isCreature(type) ? K('GLOP') : PLANT_TYPES.includes(type) ? K('SLOP') : type === K('CRYSTAL') ? K('STONE') : type);
+// (world.js excretedType: the eater's excretes, else the food's digestsTo (blocks.json), else creatures as Glop)
+const excretedType = (holder, type) => blockProps(holder).excretes?.[type] ?? blockProps(type).digestsTo ?? (isCreature(type) ? K('GLOP') : type);
 
 const edges = [];
 const add = (kind, from, to, note) => {
@@ -38,21 +36,23 @@ for (const c of CREATURES) {
   }
   add('excrete', c, K('EGG'), `${name(c)} lays an Egg after mating`);
 }
-// ---- the rest of the economy (sim.js stepWood, stepDirt, stepEggs, stepNimbus; needs.js; World.die)
-add('consume', K('WATER'), K('WOOD'), 'a tree drinks settled Water beside it (Quench; it grows)');
-add('consume', K('WATER'), K('DIRT'), 'Dirt soaks up settled Water');
-add('consume', K('WATER'), K('PLOP'), 'Plop soaks up settled Water');
-add('grow', K('WOOD'), K('WOOD'), 'a watered tree grows Wood');
-add('grow', K('WOOD'), K('LEAVES'), 'a watered tree grows Leaves (in a free cell next to its Wood)');
-add('grow', K('WOOD'), K('BERRY'), 'a watered tree of 5+ Wood grows Berries');
-add('grow', K('DIRT'), K('MOSS'), 'watered Dirt becomes Moss');
-add('grow', K('PLOP'), K('WOOD'), 'watered Plop becomes Wood (a new tree)');
-add('grow', K('NIMBUS'), K('WATER'), 'a Nimbus rains Water');
-for (const c of CREATURES) add('grow', K('EGG'), c, `an Egg hatches a ${name(c)}`);
+// ---- the rest of the economy: transforms.json (soaking, trees, drips, hatching, death)
+const T = JSON.parse(readFileSync(new URL('../src/data/transforms.json', import.meta.url), 'utf8'));
+for (const r of T.soak) {
+  add('consume', K(r.soaks), K(r.block), `${name(K(r.block))} soaks up settled ${name(K(r.soaks))}`);
+  add('grow', K(r.block), K(r.becomes), `watered ${name(K(r.block))} becomes ${name(K(r.becomes))}${r.note ? ` (${r.note})` : ''}`);
+}
+const tree = T.trees;
+add('consume', K(tree.drinks), K(tree.block), `a tree drinks settled ${name(K(tree.drinks))} beside it (Quench; it grows)`);
+for (const g of tree.grows) {
+  const when = [g.minTreeSize ? `${g.minTreeSize}+ ${name(K(tree.block))}` : '', g.chance != null ? `chance ${g.chance}` : '', g.place === 'beside' ? 'in a free cell beside it' : 'away from other solid blocks'].filter(Boolean).join(', ');
+  add('grow', K(tree.block), K(g.block), `a watered tree grows ${name(K(g.block))} (${when})`);
+}
+for (const f of tree.wither.blocks) add('becomes', K(f), K(tree.wither.into), `withers to ${name(K(tree.wither.into))} when its tree is out of Quench`);
+for (const d of T.drips) add('grow', K(d.block), K(d.drops), `a ${name(K(d.block))} drips ${name(K(d.drops))} (every ${d.every} turns, chance ${d.chance})`);
+for (const c of CREATURES) add('grow', K(T.hatch.block), c, `an ${name(K(T.hatch.block))} hatches a ${name(c)} after ${T.hatch.turns} turns`);
 for (const c of CREATURES) if (blockProps(c).growsOnBerry) add('grow', c, c, `a ${name(c)} grows a body segment when it eats a Berry`);
-for (const c of CREATURES) if (blockProps(c).needs) add('becomes', c, K('GLOP'), `a ${name(c)} that dies (0 HP) becomes Glop`);
-add('becomes', K('LEAVES'), K('SLOP'), 'withers when its tree is out of Quench');
-add('becomes', K('BERRY'), K('SLOP'), 'withers when its tree is out of Quench');
+for (const c of CREATURES) if (blockProps(c).needs) add('becomes', c, K(T.death.becomes), `a ${name(c)} that dies (0 HP) becomes ${name(K(T.death.becomes))}`);
 
 // ---- tiles, in columns by role (a starting layout; drag them anywhere)
 const ROLE = (t) => t.creature ? 'Critters'
@@ -64,9 +64,9 @@ const nodes = BLOCK_TYPES.map((t) => ({ id: t.id, name: t.name, color: t.color, 
 const ROLES = ['Elements', 'Plants & Soil', 'Critters', 'Waste & Eggs'];
 
 const data = { nodes, edges, roles: ROLES, made: new Date().toISOString().slice(0, 10) };
-mkdirSync(new URL('../docs/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../docs/ecology.html', import.meta.url), page(data));
-console.log(`docs/ecology.html: ${nodes.length} blocks, ${edges.length} relationships`);
+mkdirSync(new URL('../tools/', import.meta.url), { recursive: true });
+writeFileSync(new URL('../tools/ecology.html', import.meta.url), page(data));
+console.log(`tools/ecology.html: ${nodes.length} blocks, ${edges.length} relationships`);
 
 function page(data) {
   return `<!DOCTYPE html>

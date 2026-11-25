@@ -5,3 +5,5 @@ dist
 # local settings (secrets, e.g. NGROK_HOST)
 .env.local
 graphify-out
+# my own pages for working on the game (effects, shaders, ecology): not in the repo for now
+tools/

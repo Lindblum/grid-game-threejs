@@ -1,0 +1,29 @@
+{
+  "about": "The New scene before the staged generator: every line an accretion step. Kept as an example of the format.",
+  "template": [
+    {"note":"Geode","type":"VOID","clusters":null,"count":20,"shells":null,"sizeDistribution":"uniform","growth":"worm","addTo":"world"},
+    {"type":"VOID","clusters":null,"count":null,"shells":2,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"type":"CRYSTAL","clusters":null,"count":null,"shells":1,"sizeDistribution":"random","growth":"uniform","addTo":"world"},
+    {"type":"STONE","clusters":null,"count":null,"shells":1,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"note":"Bury geode","type":"DIRT","clusters":null,"count":null,"shells":1,"sizeDistribution":"uniform","growth":"random","addTo":"world"},
+    {"type":"DIRT","clusters":null,"count":null,"shells":1,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"note":"Tunnels","type":"VOID","clusters":2,"count":80,"shells":null,"sizeDistribution":"uniform","growth":"tree","addTo":"world"},
+    {"note":"Crust","type":"STONE","count":5,"clusters":30,"shells":null,"sizeDistribution":"random","growth":"random","addTo":"world"},
+    {"type":"STONE","count":5,"clusters":30,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"type":"CRYSTAL","count":20,"clusters":5,"shells":null,"sizeDistribution":"random","growth":"uniform","addTo":"world"},
+    {"type":"STONE","count":10,"clusters":30,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"note":"Soil","type":"DIRT","count":30,"clusters":20,"shells":null,"sizeDistribution":"random","growth":"random","addTo":"world"},
+    {"type":"STONE","count":20,"clusters":20,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"type":"WOOD","count":30,"clusters":6,"shells":null,"sizeDistribution":"random","growth":"tree","addTo":"world"},
+    {"type":"DIRT","count":10,"clusters":30,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"type":"MOSS","count":500,"clusters":80,"shells":null,"sizeDistribution":"random","growth":"uniform","addTo":"world"},
+    {"note":"Water and creatures","type":"WATER","count":100,"clusters":5,"shells":null,"sizeDistribution":"random","growth":"random","addTo":"world"},
+    {"type":"CRAWLY","count":10,"clusters":5,"shells":null,"sizeDistribution":"random","growth":"worm","addTo":"world"},
+    {"type":"BUZZY","count":5,"clusters":5,"shells":null,"sizeDistribution":"random","growth":"worm","addTo":"world"},
+    {"type":"SQUIRMY","count":10,"clusters":3,"shells":null,"sizeDistribution":"random","growth":"worm","addTo":"world"},
+    {"type":"SLITHER","count":3,"clusters":1,"shells":null,"sizeDistribution":"random","growth":"worm","addTo":"world"},
+    {"type":"VOID","deleteAll":true},
+    {"note":"Fog and clouds","type":"FOG","clusters":null,"count":null,"shells":2,"sizeDistribution":"uniform","growth":"uniform","addTo":"world"},
+    {"type":"NIMBUS","clusters":4,"count":100,"shells":null,"sizeDistribution":"uniform","growth":"uniform","addTo":"sky"}
+  ]
+}

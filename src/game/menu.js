@@ -32,6 +32,8 @@ export const SPEED = Object.freeze({ min: 0, max: 4, step: 0.25, default: 1, tur
 
 /** Options → Accessibility → Text Size: a multiplier on the page UI's text, 75% to 200% in steps of 25%. */
 export const TEXT_SIZE = Object.freeze({ min: 0.75, max: 2, step: 0.25, default: 1 });
+/** Options → Display → Brightness: a multiplier on the scene's lights, 50% to 200% in steps of 10%. */
+export const BRIGHTNESS = Object.freeze({ min: 0.5, max: 2, step: 0.1, default: 1 });
 /** Options → Display → XR Resolution: the headset's framebuffer scale (1 = the browser's recommended size; pixels drawn go with its square). */
 export const XR_RESOLUTION = Object.freeze({ min: 0.5, max: 1, step: 0.05, default: 1 });
 
@@ -239,6 +241,12 @@ function displayItems(state) {
         },
       ]
       : []),
+    {
+      id: 'brightness',
+      label: `Brightness: ${Math.round(state.brightness * 100)}%`,
+      icon: 'brightness',
+      slider: { min: BRIGHTNESS.min, max: BRIGHTNESS.max, step: BRIGHTNESS.step, value: state.brightness },
+    },
     materialsItem(state),
     {
       id: 'rendering',

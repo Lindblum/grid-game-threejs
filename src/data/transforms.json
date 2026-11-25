@@ -1,0 +1,40 @@
+{
+  "_fields": {
+    "note": "free text for designers (unused by the game)",
+    "blocks": "block keys, as in blocks.json (STONE, WATER, …)",
+    "soak": "a block next to settled Water (or whatever it `soaks`; settled: still for rules.json WATER_SETTLE_TURNS) takes it in with `chance` a turn and `becomes` another block; `usesUpDrink`: what it soaked isn't kept in its slot (so the new block can drink again); `sound`: sounds.json (sim.js stepDirt)",
+    "trees": "connected blocks of `block` are a tree: it `drinks` settled Water beside it (gaining `drinkQuench` Quench for every block of it), has a thirst pang with `thirst.pangChance` a turn (each block losing `thirst.loss`), and with no Quench left a pang withers one of its `wither.blocks` into `wither.into` (sim.js stepWood)",
+    "trees.grows": "what a watered tree grows, tried in order, the first that works wins: `place` 'clear' (a free cell touching only one solid block, the tree's own; blocks.json solid) or 'beside' (any free cell next to it); `minTreeSize`: the tree needs that many blocks; `chance`: rolled (none: always, if it fits); `treeBlocksEach`: the chance falls as the tree carries more of it, to 0 at one per that many tree blocks; `event`: a world event to send (events.json). A thirsty tree (Quench below `thirstyBelow` of full) drinks even with nowhere to grow",
+    "drips": "every `every` turns, each `block` with `chance` puts a `drops` block in the cell below it (toward the origin), growing out of it (sim.js stepNimbus)",
+    "spawns": "rain (Options → Rain): every `every` turns a `block` appears `radiusCm` from the origin and falls in (sim.js stepRain)",
+    "hatch": "a `block` (an Egg) hatches the creature inside it `turns` turns after it's laid or placed (sim.js stepEggs)",
+    "death": "a creature (or one segment of it) at 0 HP `becomes` this, where it lies (World.die)"
+  },
+  "soak": [
+    { "block": "DIRT", "soaks": "WATER", "becomes": "MOSS", "chance": 1, "sound": "waterSip", "note": "watered Dirt grows Moss" },
+    { "block": "PLOP", "soaks": "WATER", "becomes": "WOOD", "chance": 1, "sound": "waterSip", "usesUpDrink": true, "note": "watered dung sprouts a new tree" }
+  ],
+  "trees": {
+    "block": "WOOD",
+    "drinks": "WATER",
+    "drinkSound": "waterSip",
+    "drinkQuench": 35,
+    "thirstyBelow": 0.75,
+    "thirst": { "pangChance": 0.0833333, "loss": 5, "note": "a pang about every 12 turns: a full tree runs dry in about 240" },
+    "wither": { "blocks": ["LEAVES", "BERRY"], "into": "SLOP" },
+    "grows": [
+      { "block": "BERRY", "place": "clear", "minTreeSize": 5, "chance": 0.4, "treeBlocksEach": 4, "event": "berryGrow", "note": "about one Berry per 4 Wood" },
+      { "block": "LEAVES", "place": "beside", "minTreeSize": 2, "chance": 0.4 },
+      { "block": "WOOD", "place": "clear", "note": "new Wood starts as thirsty as its tree" },
+      { "block": "LEAVES", "place": "beside", "minTreeSize": 2, "note": "no room for Wood: Leaves instead" }
+    ]
+  },
+  "drips": [
+    { "block": "NIMBUS", "drops": "WATER", "every": 4, "chance": 0.1, "note": "a rain cloud" }
+  ],
+  "spawns": {
+    "rain": { "block": "WATER", "every": 5, "radiusCm": 50 }
+  },
+  "hatch": { "block": "EGG", "turns": 5 },
+  "death": { "becomes": "GLOP", "note": "carrion" }
+}

@@ -1,0 +1,686 @@
+{
+  "sounds": {
+    "berryGrow": {"note":"a tree grew a Berry","file":"fruit"},
+    "wait": {"note":"a creature went into Wait (selected, or X)","file":"wait"},
+    "assign": {"note":"Bell order: two bright bells, up","tones":[
+      {"bell":"C6","t0":0,"dur":0.15,"gain":0.07},
+      {"bell":"G6","t0":0.07,"dur":0.22,"gain":0.06}
+    ]},
+    "creatureDone": {"note":"Arrived: a gentle resolving third, down to the home note","tones":[
+      {"bell":"E5","t0":0,"dur":0.2,"gain":0.08},
+      {"bell":"C5","t0":0.1,"dur":0.35,"gain":0.08}
+    ]},
+    "creatureTrapped": {"note":"Boxed in: three muffled knocks","tones":[
+      {"wave":"sine","f0":"D3","f1":"A2","t0":0,"dur":0.06,"gain":0.12},
+      {"wave":"sine","f0":"D3","f1":"A2","t0":0.1,"dur":0.06,"gain":0.1},
+      {"wave":"sine","f0":"D3","f1":"A2","t0":0.2,"dur":0.06,"gain":0.08}
+    ]},
+    "creatureDeath": {"note":"a creature died","file":"death"},
+    "eat": {"file":"bite"},
+    "sip": {"note":"a creature drinking Water","file":"sip"},
+    "waterSip": {"note":"Soak: a soft wet hiss, fading","tones":[
+      {"wave":"noise","f0":1200,"f1":600,"q":2,"t0":0,"dur":0.25,"gain":0.04}
+    ]},
+    "ineffective": {"note":"an order nothing could carry out","file":"ineffective"},
+    "breeze": {"note":"clouds blown away","file":"breeze"},
+    "buzz": {"note":"a Buzzy moving or turning","file":"buzz"},
+    "slither": {"note":"a Squirmy / Slither moving","file":"slither"},
+    "skitter": {"note":"a Crawly moving","file":"skitter"},
+    "excrete": {"file":"excrete"},
+    "place": {"note":"Bubble pop: a quick rising pop","tones":[
+      {"wave":"sine","f0":"C5","f1":"C6","t0":0,"dur":0.06,"gain":0.14}
+    ]},
+    "delete": {"note":"Poof: a soft puff, falling","tones":[
+      {"wave":"noise","f0":1200,"f1":400,"q":0.7,"t0":0,"dur":0.15,"gain":0.12}
+    ]},
+    "pangHunger": {"note":"Short gurgle: a quick bubbly rumble","tones":[
+      {"wave":"sine","f0":140,"f1":90,"t0":0,"dur":0.08,"gain":0.05},
+      {"wave":"sine","f0":120,"f1":170,"t0":0.07,"dur":0.07,"gain":0.04},
+      {"wave":"sine","f0":150,"f1":95,"t0":0.13,"dur":0.1,"gain":0.04},
+      {"wave":"noise","f0":220,"q":2,"t0":0,"dur":0.22,"gain":0.03}
+    ]},
+    "pangThirst": {"note":"a drier, higher grumble with a parched little rasp","tones":[
+      {"wave":"noise","f0":300,"q":2,"t0":0,"dur":0.3,"gain":0.035},
+      {"wave":"sine","f0":150,"f1":118,"t0":0,"dur":0.13,"gain":0.04},
+      {"wave":"sine","f0":128,"f1":160,"t0":0.11,"dur":0.12,"gain":0.03}
+    ]},
+    "hurt": {"note":"a little crunch: bursts of filtered noise over a quick falling thud","tones":[
+      {"wave":"noise","f0":1100,"q":0.6,"t0":0,"dur":0.07,"gain":0.22},
+      {"wave":"noise","f0":2800,"q":1.2,"t0":0.025,"dur":0.05,"gain":0.12},
+      {"wave":"noise","f0":650,"q":0.8,"t0":0.055,"dur":0.09,"gain":0.16},
+      {"wave":"square","f0":260,"f1":85,"t0":0,"dur":0.11,"gain":0.045}
+    ]},
+    "churn": {"note":"light low gurgle: swallowed food moving along a creature's body","tones":[
+      {"wave":"noise","f0":"A3","q":1.4,"t0":0,"dur":0.16,"gain":0.05},
+      {"wave":"sine","f0":"G3","f1":"C3","t0":0.02,"dur":0.11,"gain":0.06},
+      {"wave":"sine","f0":"E3","f1":"A2","t0":0.1,"dur":0.12,"gain":0.045}
+    ]},
+    "fertile": {"note":"Bloom: a soft swelling major chord","tones":[
+      {"wave":"sine","f0":"F4","t0":0,"dur":0.5,"gain":0.04},
+      {"wave":"sine","f0":"A4","t0":0.04,"dur":0.5,"gain":0.035},
+      {"wave":"sine","f0":"C5","t0":0.08,"dur":0.5,"gain":0.035}
+    ]},
+    "berryHeal": {"note":"Warm swell: a soft triangle chord fading in and out, no attack","tones":[
+      {"wave":"triangle","f0":"C4","t0":0.3,"dur":0.8,"gain":0.05},
+      {"wave":"triangle","f0":"E4","t0":0.32,"dur":0.8,"gain":0.04},
+      {"wave":"triangle","f0":"G4","t0":0.34,"dur":0.8,"gain":0.04},
+      {"wave":"sine","f0":"C5","t0":0.4,"dur":0.7,"gain":0.03}
+    ]},
+    "mate": {"note":"mating (each turn of it)","file":"mate"},
+    "hatch": {"note":"an Egg hatches","file":"hatch"},
+    "birth": {"note":"Welcome: a rising bell arpeggio with a sparkle","tones":[
+      {"bell":"G5","t0":0,"dur":0.2,"gain":0.06},
+      {"bell":"B5","t0":0.06,"dur":0.2,"gain":0.06},
+      {"bell":"D6","t0":0.12,"dur":0.35,"gain":0.07},
+      {"sparkle":true,"t0":0.12}
+    ]},
+    "bump": {"note":"soft, muted low \"bonk\": a controlled creature was steered where it can't go","tones":[
+      {"wave":"sine","f0":"A3","f1":"E3","t0":0,"dur":0.09,"gain":0.14},
+      {"wave":"noise","f0":"C5","q":0.7,"t0":0,"dur":0.04,"gain":0.05}
+    ]},
+    "controlCreature": {"tones":[
+      {"bell":"E5","t0":0,"dur":0.16,"gain":0.1},
+      {"bell":"A5","t0":0.08,"dur":0.25,"gain":0.1}
+    ]},
+    "controlObserver": {"tones":[
+      {"bell":"A5","t0":0,"dur":0.16,"gain":0.1},
+      {"bell":"E5","t0":0.08,"dur":0.25,"gain":0.1}
+    ]},
+    "tick": {"note":"menu navigation, tool change","tones":[
+      {"wave":"sine","f0":"F#6","f1":"F6","t0":0,"dur":0.035,"gain":0.05}
+    ]},
+    "attach": {"tones":[
+      {"wave":"sine","f0":"E5","f1":"B5","t0":0,"dur":0.05,"gain":0.08},
+      {"wave":"noise","f0":"C6","q":1.2,"t0":0.03,"dur":0.03,"gain":0.06}
+    ]},
+    "detach": {"tones":[
+      {"wave":"noise","f0":"C6","q":1.2,"t0":0,"dur":0.03,"gain":0.05},
+      {"wave":"sine","f0":"B5","f1":"E5","t0":0.02,"dur":0.06,"gain":0.06}
+    ]},
+    "ready": {"note":"countdown, each second before 0","whenRunning":true,"tones":[
+      {"wave":"sine","f0":"A5","t0":0,"dur":0.16,"gain":0.16}
+    ]},
+    "go": {"note":"countdown at 0","whenRunning":true,"tones":[
+      {"wave":"sine","f0":"A6","t0":0,"dur":0.4,"gain":0.18}
+    ]},
+    "load": {"note":"New / Load (and the game opening): sparkly rising arpeggio, C E G C","tones":[
+      {"bell":"C5","t0":0,"dur":0.3333,"gain":0.1},
+      {"bell":"E5","t0":0.06,"dur":0.3333,"gain":0.1},
+      {"bell":"G5","t0":0.12,"dur":0.3333,"gain":0.1},
+      {"bell":"C6","t0":0.18,"dur":0.3333,"gain":0.1},
+      {"sparkle":true,"t0":0.2}
+    ]},
+    "resume": {"note":"leaving the pause menu: the opening arpeggio backwards, the sparkle first","tones":[
+      {"sparkle":true,"t0":0},
+      {"bell":"C6","t0":0.02,"dur":0.32,"gain":0.1},
+      {"bell":"G5","t0":0.08,"dur":0.32,"gain":0.1},
+      {"bell":"E5","t0":0.14,"dur":0.32,"gain":0.1},
+      {"bell":"C5","t0":0.2,"dur":0.32,"gain":0.1}
+    ]},
+    "pause": {"note":"opening Options (pausing): Resume's sequence reversed, the arpeggio then the sparkle","tones":[
+      {"bell":"C5","t0":0,"dur":0.32,"gain":0.1},
+      {"bell":"E5","t0":0.06,"dur":0.32,"gain":0.1},
+      {"bell":"G5","t0":0.12,"dur":0.32,"gain":0.1},
+      {"bell":"C6","t0":0.18,"dur":0.32,"gain":0.1},
+      {"sparkle":true,"t0":0.26}
+    ]},
+    "save": {"note":"confident \"ding-dong\", G5 then D6, over a soft low thump","tones":[
+      {"bell":"G5","t0":0,"dur":0.25,"gain":0.13},
+      {"bell":"D6","t0":0.12,"dur":0.45,"gain":0.13},
+      {"wave":"triangle","f0":"G3","f1":190.12,"t0":0,"dur":0.2,"gain":0.08}
+    ]},
+    "error": {"note":"short low double buzz","tones":[
+      {"wave":"sawtooth","f0":"F#3","f1":"D3","t0":0,"dur":0.12,"gain":0.05},
+      {"wave":"sawtooth","f0":"F#3","f1":"D3","t0":0.15,"dur":0.12,"gain":0.05}
+    ]},
+    "kirvy": {"whenRunning":true,"tones":[
+      {"wave":"sine","f0":"F3","t0":0,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"G3","t0":0.25,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"A3","t0":0.5,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"B3","t0":0.75,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"A3","t0":1,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"B3","t0":1.25,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"C4","t0":1.5,"dur":0.5,"gain":0.25},
+      {"wave":"sine","f0":"G3","t0":2,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"G3","t0":2.25,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"G4","t0":2.75,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"F4","t0":3,"dur":0.5,"gain":0.25},
+      {"wave":"sine","f0":"E4","t0":3.5,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"D4","t0":3.75,"dur":0.5,"gain":0.25},
+      {"wave":"sine","f0":"E4","t0":4.25,"dur":0.25,"gain":0.25},
+      {"wave":"sine","f0":"C4","t0":4.5,"dur":0.75,"gain":0.25},
+      {"wave":"sine","f0":"C5","t0":5.25,"dur":0.75,"gain":0.25}
+    ]},
+    "pangBreath": {"note":"Muffled gasp: (no breath sound yet) a short choked intake of air","tones":[
+      {"wave":"noise","f0":900,"f1":1400,"q":1.5,"t0":0,"dur":0.25,"gain":0.05},
+      {"wave":"sine","f0":180,"f1":240,"t0":0,"dur":0.15,"gain":0.02}
+    ]}
+  },
+  "candidates": {
+    "berryHeal": [
+      {"label":"Rising arpeggio","note":"G4 B4 D5 G5, quick and bright, over a soft sparkle","tones":[
+        {"bell":"G4","t0":0.3,"dur":0.3,"gain":0.07},
+        {"bell":"B4","t0":0.36,"dur":0.3,"gain":0.07},
+        {"bell":"D5","t0":0.42,"dur":0.35,"gain":0.07},
+        {"bell":"G5","t0":0.48,"dur":0.55,"gain":0.08},
+        {"sparkle":true,"t0":0.45}
+      ]},
+      {"label":"Two-note lift","note":"a gentle upward fifth, like a sigh of relief","tones":[
+        {"bell":"D5","t0":0.3,"dur":0.35,"gain":0.08},
+        {"bell":"A5","t0":0.45,"dur":0.6,"gain":0.08}
+      ]},
+      {"label":"Previous","note":"a Berry gave HP back (placeholder): a soft major chord swelling in just after Fertile's bells, then a high note","tones":[
+        {"wave":"sine","f0":"C4","t0":0.3,"dur":0.6,"gain":0.05},
+        {"bell":"E5","t0":0.3,"dur":0.55,"gain":0.06},
+        {"bell":"G5","t0":0.36,"dur":0.55,"gain":0.06},
+        {"bell":"C6","t0":0.44,"dur":0.7,"gain":0.07}
+      ]}
+    ],
+    "pangHunger": [
+      {"label":"Deeper growl","note":"slower, lower wobble","tones":[
+        {"wave":"noise","f0":100,"q":3,"t0":0,"dur":0.55,"gain":0.05},
+        {"wave":"sine","f0":75,"f1":58,"t0":0,"dur":0.22,"gain":0.06},
+        {"wave":"sine","f0":62,"f1":84,"t0":0.2,"dur":0.2,"gain":0.05},
+        {"wave":"sine","f0":80,"f1":50,"t0":0.38,"dur":0.25,"gain":0.045}
+      ]},
+      {"label":"Hollow tummy","note":"a single slow growl bending down","tones":[
+        {"wave":"triangle","f0":110,"f1":70,"t0":0,"dur":0.35,"gain":0.04},
+        {"wave":"noise","f0":180,"q":3,"t0":0,"dur":0.3,"gain":0.03}
+      ]},
+      {"label":"Previous","note":"a subtle stomach grumble: a low, wobbling growl over a muffled rumble (needs.js)","tones":[
+        {"wave":"noise","f0":130,"q":2.5,"t0":0,"dur":0.42,"gain":0.05},
+        {"wave":"sine","f0":92,"f1":71,"t0":0,"dur":0.16,"gain":0.05},
+        {"wave":"sine","f0":78,"f1":108,"t0":0.13,"dur":0.14,"gain":0.04},
+        {"wave":"sine","f0":104,"f1":62,"t0":0.25,"dur":0.2,"gain":0.04},
+        {"wave":"triangle","f0":60,"f1":52,"t0":0.3,"dur":0.16,"gain":0.03}
+      ]}
+    ],
+    "pangThirst": [
+      {"label":"Dry cough","note":"two short raspy bursts","tones":[
+        {"wave":"noise","f0":1800,"q":1.2,"t0":0,"dur":0.08,"gain":0.06},
+        {"wave":"noise","f0":1500,"q":1.2,"t0":0.14,"dur":0.09,"gain":0.05},
+        {"wave":"sine","f0":220,"f1":160,"t0":0,"dur":0.08,"gain":0.03}
+      ]},
+      {"label":"Parched whistle","note":"a thin, falling breathy tone","tones":[
+        {"wave":"noise","f0":3200,"q":6,"t0":0,"dur":0.35,"gain":0.03},
+        {"wave":"sine","f0":900,"f1":600,"t0":0,"dur":0.3,"gain":0.015}
+      ]},
+      {"label":"Dry swallow","note":"a click and a little dry gulp","tones":[
+        {"wave":"noise","f0":2000,"q":2,"t0":0,"dur":0.02,"gain":0.04},
+        {"wave":"sine","f0":260,"f1":180,"t0":0.04,"dur":0.1,"gain":0.04}
+      ]}
+    ],
+    "treeWither": [
+      {"label":"Dry rustle","note":"(no wither sound yet) crumbling leaves","tones":[
+        {"wave":"noise","f0":4000,"q":0.8,"t0":0,"dur":0.06,"gain":0.05},
+        {"wave":"noise","f0":3000,"q":0.8,"t0":0.07,"dur":0.05,"gain":0.04},
+        {"wave":"noise","f0":3600,"q":0.8,"t0":0.13,"dur":0.07,"gain":0.035},
+        {"wave":"noise","f0":2500,"q":0.8,"t0":0.21,"dur":0.1,"gain":0.03}
+      ]},
+      {"label":"Creak","note":"a slow wooden creak bending down","tones":[
+        {"wave":"sawtooth","f0":140,"f1":100,"t0":0,"dur":0.35,"gain":0.02},
+        {"wave":"noise","f0":800,"q":4,"t0":0,"dur":0.3,"gain":0.02}
+      ]}
+    ],
+    "hurt": [
+      {"label":"Recording: hurt","note":"public/sounds/hurt.wav (not used yet)","file":"hurt"},
+      {"label":"Ouch","note":"a sharp yelp, bending down","tones":[
+        {"wave":"triangle","f0":"A5","f1":"D5","t0":0,"dur":0.12,"gain":0.08},
+        {"wave":"noise","f0":2000,"q":1,"t0":0,"dur":0.04,"gain":0.06}
+      ]}
+    ],
+    "eat": [
+      {"label":"Recording: eat","note":"public/sounds/eat.wav (not used yet; eat now plays bite.wav)","file":"eat"},
+      {"label":"Recording: gulp","note":"public/sounds/gulp.wav (not used yet)","file":"gulp"},
+      {"label":"Crunch","note":"a bite of bright noise and a quick low chomp","tones":[
+        {"wave":"noise","f0":2400,"q":0.8,"t0":0,"dur":0.05,"gain":0.15},
+        {"wave":"noise","f0":900,"q":0.9,"t0":0.04,"dur":0.07,"gain":0.12},
+        {"wave":"square","f0":200,"f1":110,"t0":0,"dur":0.06,"gain":0.03}
+      ]}
+    ],
+    "sip": [
+      {"label":"Recording: gulp","note":"public/sounds/gulp.wav (not used yet)","file":"gulp"},
+      {"label":"Recording: drip","note":"public/sounds/drip.wav (not used yet)","file":"drip"},
+      {"label":"Bloop","note":"a rising sine bubble","tones":[
+        {"wave":"sine","f0":"A4","f1":"E5","t0":0,"dur":0.07,"gain":0.12},
+        {"wave":"sine","f0":"C5","f1":"G5","t0":0.09,"dur":0.06,"gain":0.08}
+      ]}
+    ],
+    "waterSip": [
+      {"label":"Recording: drip","note":"public/sounds/drip.wav (not used yet)","file":"drip"},
+      {"label":"Tiny bubble","note":"one small high bubble","tones":[
+        {"wave":"sine","f0":"E6","f1":"B6","t0":0,"dur":0.05,"gain":0.06}
+      ]},
+      {"label":"Previous","note":"Dirt or a tree soaking up Water","file":"sip"}
+    ],
+    "creatureDeath": [
+      {"label":"Falling fade","note":"a slow sliding tone, dimming","tones":[
+        {"wave":"triangle","f0":"A4","f1":"A2","t0":0,"dur":0.9,"gain":0.07},
+        {"wave":"sine","f0":"E4","f1":"E2","t0":0.05,"dur":0.9,"gain":0.04}
+      ]},
+      {"label":"Last breath","note":"a long falling sigh of noise over a sinking tone","tones":[
+        {"wave":"noise","f0":1400,"f1":400,"q":1,"t0":0,"dur":0.6,"gain":0.05},
+        {"wave":"sine","f0":"E4","f1":"A2","t0":0.05,"dur":0.6,"gain":0.06}
+      ]}
+    ],
+    "birth": [
+      {"label":"Pop and chirp","note":"a shell cracking, then a chirp","tones":[
+        {"wave":"noise","f0":2500,"q":1.5,"t0":0,"dur":0.04,"gain":0.1},
+        {"wave":"sine","f0":"C6","f1":"G6","t0":0.08,"dur":0.1,"gain":0.1},
+        {"bell":"E6","t0":0.2,"dur":0.3,"gain":0.07}
+      ]},
+      {"label":"Peep peep","note":"two tiny high peeps","tones":[
+        {"wave":"sine","f0":"A6","f1":"C7","t0":0,"dur":0.05,"gain":0.08},
+        {"wave":"sine","f0":"A6","f1":"C7","t0":0.09,"dur":0.05,"gain":0.07}
+      ]},
+      {"label":"Previous","note":"a creature hatched out: a bright little chirp, rising twice","tones":[
+        {"wave":"sine","f0":"E6","f1":"B6","t0":0,"dur":0.07,"gain":0.12},
+        {"wave":"sine","f0":"G6","f1":"D7","t0":0.1,"dur":0.08,"gain":0.12},
+        {"bell":"C6","t0":0.2,"dur":0.35,"gain":0.08}
+      ]}
+    ],
+    "berryGrow": [
+      {"label":"Leafy plink","note":"a quick rustle and a high plink","tones":[
+        {"wave":"noise","f0":3500,"q":1,"t0":0,"dur":0.05,"gain":0.04},
+        {"wave":"triangle","f0":"C6","f1":"E6","t0":0.03,"dur":0.08,"gain":0.08}
+      ]}
+    ],
+    "wait": [
+      {"label":"Settle","note":"a soft falling two-note sigh","tones":[
+        {"wave":"sine","f0":"A5","f1":"F5","t0":0,"dur":0.1,"gain":0.08},
+        {"wave":"sine","f0":"E5","f1":"D5","t0":0.09,"dur":0.14,"gain":0.06}
+      ]},
+      {"label":"Hold","note":"one muted mid tone, held briefly","tones":[
+        {"wave":"triangle","f0":"D5","t0":0,"dur":0.16,"gain":0.08}
+      ]},
+      {"label":"Hush","note":"a short breath of filtered noise","tones":[
+        {"wave":"noise","f0":1800,"f1":900,"q":1.5,"t0":0,"dur":0.14,"gain":0.05}
+      ]}
+    ],
+    "assign": [
+      {"label":"Go on","note":"a quick rising fifth","tones":[
+        {"wave":"sine","f0":"D5","t0":0,"dur":0.07,"gain":0.09},
+        {"wave":"sine","f0":"A5","t0":0.06,"dur":0.1,"gain":0.09}
+      ]},
+      {"label":"Nudge","note":"a tap and a lift","tones":[
+        {"wave":"noise","f0":"C6","q":1.2,"t0":0,"dur":0.03,"gain":0.05},
+        {"wave":"triangle","f0":"E5","f1":"B5","t0":0.02,"dur":0.09,"gain":0.08}
+      ]},
+      {"label":"Previous","note":"a creature was given something to do (Wander, or sent to a target)","file":"assign"}
+    ],
+    "creatureDone": [
+      {"label":"Check","note":"a short major triad, all at once","tones":[
+        {"wave":"sine","f0":"C5","t0":0,"dur":0.18,"gain":0.05},
+        {"wave":"sine","f0":"E5","t0":0,"dur":0.18,"gain":0.04},
+        {"wave":"sine","f0":"G5","t0":0,"dur":0.18,"gain":0.04}
+      ]},
+      {"label":"Tap down","note":"a soft landing thump with a little ring","tones":[
+        {"wave":"sine","f0":"G3","f1":"D3","t0":0,"dur":0.08,"gain":0.12},
+        {"bell":"G5","t0":0.03,"dur":0.2,"gain":0.05}
+      ]},
+      {"label":"Previous","note":"a walking creature reached its target (also: freed)","file":"done"}
+    ],
+    "creatureTrapped": [
+      {"label":"Worried","note":"a wavering falling minor tone","tones":[
+        {"wave":"triangle","f0":"A4","f1":"F4","t0":0,"dur":0.15,"gain":0.07},
+        {"wave":"triangle","f0":"G#4","f1":"E4","t0":0.14,"dur":0.2,"gain":0.06}
+      ]},
+      {"label":"Thud and squeak","note":"a low bump, then a small high squeak","tones":[
+        {"wave":"sine","f0":"C3","f1":"G2","t0":0,"dur":0.1,"gain":0.12},
+        {"wave":"sine","f0":"C7","f1":"A6","t0":0.1,"dur":0.06,"gain":0.04}
+      ]},
+      {"label":"Previous","note":"a creature got walled in","file":"trapped"}
+    ],
+    "ineffective": [
+      {"label":"Nope","note":"two short falling buzzes","tones":[
+        {"wave":"square","f0":"E4","f1":"C4","t0":0,"dur":0.07,"gain":0.04},
+        {"wave":"square","f0":"C4","f1":"A3","t0":0.09,"dur":0.09,"gain":0.04}
+      ]},
+      {"label":"Dull tap","note":"a dead, muted knock","tones":[
+        {"wave":"sine","f0":"F3","f1":"D3","t0":0,"dur":0.06,"gain":0.12},
+        {"wave":"noise","f0":600,"q":0.8,"t0":0,"dur":0.03,"gain":0.05}
+      ]}
+    ],
+    "breeze": [
+      {"label":"Gust","note":"a swelling, sweeping band of noise","tones":[
+        {"wave":"noise","f0":500,"f1":1800,"q":1.5,"t0":0,"dur":0.6,"gain":0.06}
+      ]},
+      {"label":"Whistle wind","note":"airy noise with a faint whistling tone","tones":[
+        {"wave":"noise","f0":1500,"f1":900,"q":2,"t0":0,"dur":0.5,"gain":0.04},
+        {"wave":"sine","f0":"A5","f1":"E5","t0":0.05,"dur":0.4,"gain":0.015}
+      ]},
+      {"label":"Soft whoosh","note":"a short low whoosh","tones":[
+        {"wave":"noise","f0":300,"f1":900,"q":1,"t0":0,"dur":0.35,"gain":0.07}
+      ]}
+    ],
+    "buzz": [
+      {"label":"Wing hum","note":"a short sawtooth hum, wavering","tones":[
+        {"wave":"sawtooth","f0":220,"f1":240,"t0":0,"dur":0.08,"gain":0.025},
+        {"wave":"sawtooth","f0":240,"f1":210,"t0":0.07,"dur":0.08,"gain":0.02}
+      ]},
+      {"label":"Flutter","note":"quick taps of filtered noise","tones":[
+        {"wave":"noise","f0":1800,"q":3,"t0":0,"dur":0.03,"gain":0.04},
+        {"wave":"noise","f0":1800,"q":3,"t0":0.04,"dur":0.03,"gain":0.035},
+        {"wave":"noise","f0":1800,"q":3,"t0":0.08,"dur":0.03,"gain":0.03}
+      ]},
+      {"label":"Bee","note":"a high square-wave buzz that dips","tones":[
+        {"wave":"square","f0":330,"f1":300,"t0":0,"dur":0.12,"gain":0.015}
+      ]}
+    ],
+    "slither": [
+      {"label":"Slide","note":"a soft, sliding hiss","tones":[
+        {"wave":"noise","f0":2500,"f1":1500,"q":1.5,"t0":0,"dur":0.18,"gain":0.04}
+      ]},
+      {"label":"Wet slide","note":"a low gloopy glide","tones":[
+        {"wave":"noise","f0":700,"f1":400,"q":2,"t0":0,"dur":0.16,"gain":0.05},
+        {"wave":"sine","f0":"C3","f1":"G2","t0":0,"dur":0.12,"gain":0.03}
+      ]},
+      {"label":"Hiss","note":"a thin, high snake hiss","tones":[
+        {"wave":"noise","f0":6000,"q":2,"t0":0,"dur":0.14,"gain":0.03}
+      ]}
+    ],
+    "skitter": [
+      {"label":"Tippy-taps","note":"four tiny clicks, quick","tones":[
+        {"wave":"noise","f0":4000,"q":3,"t0":0,"dur":0.015,"gain":0.06},
+        {"wave":"noise","f0":3500,"q":3,"t0":0.03,"dur":0.015,"gain":0.05},
+        {"wave":"noise","f0":4200,"q":3,"t0":0.06,"dur":0.015,"gain":0.05},
+        {"wave":"noise","f0":3700,"q":3,"t0":0.09,"dur":0.015,"gain":0.04}
+      ]}
+    ],
+    "place": [
+      {"label":"Click in","note":"a crisp wooden click","tones":[
+        {"wave":"noise","f0":3000,"q":2,"t0":0,"dur":0.02,"gain":0.1},
+        {"wave":"triangle","f0":"G5","f1":"G5","t0":0,"dur":0.04,"gain":0.1}
+      ]},
+      {"label":"Previous","note":"bright little \"plip\": a block placed","tones":[
+        {"wave":"triangle","f0":"C5","f1":"A5","t0":0,"dur":0.09,"gain":0.22},
+        {"wave":"sine","f0":"C6","f1":"E6","t0":0.05,"dur":0.1,"gain":0.12},
+        {"wave":"noise","f0":"F#7","t0":0,"dur":0.03,"gain":0.08}
+      ]}
+    ],
+    "delete": [
+      {"label":"Crumble","note":"a short crumbling rattle","tones":[
+        {"wave":"noise","f0":1500,"q":0.8,"t0":0,"dur":0.05,"gain":0.12},
+        {"wave":"noise","f0":900,"q":0.8,"t0":0.04,"dur":0.06,"gain":0.1},
+        {"wave":"noise","f0":600,"q":0.8,"t0":0.09,"dur":0.08,"gain":0.08}
+      ]},
+      {"label":"Snap","note":"a quick falling snap","tones":[
+        {"wave":"square","f0":"A4","f1":"A3","t0":0,"dur":0.05,"gain":0.06},
+        {"wave":"noise","f0":2500,"q":1,"t0":0,"dur":0.02,"gain":0.1}
+      ]},
+      {"label":"Previous","note":"low crunchy \"thunk\": a block deleted","tones":[
+        {"wave":"square","f0":"D#4","f1":"F#2","t0":0,"dur":0.16,"gain":0.08},
+        {"wave":"noise","f0":"F5","q":0.6,"t0":0,"dur":0.14,"gain":0.25}
+      ]}
+    ],
+    "churn": [
+      {"label":"Bubbles","note":"three low bubbles","tones":[
+        {"wave":"sine","f0":"E3","f1":"A3","t0":0,"dur":0.05,"gain":0.05},
+        {"wave":"sine","f0":"G3","f1":"C4","t0":0.07,"dur":0.05,"gain":0.045},
+        {"wave":"sine","f0":"D3","f1":"G3","t0":0.15,"dur":0.06,"gain":0.04}
+      ]},
+      {"label":"Rumble","note":"a short low noise rumble","tones":[
+        {"wave":"noise","f0":160,"q":2,"t0":0,"dur":0.2,"gain":0.06}
+      ]},
+      {"label":"Glug","note":"a falling glug","tones":[
+        {"wave":"sine","f0":"C4","f1":"F3","t0":0,"dur":0.12,"gain":0.06}
+      ]}
+    ],
+    "fertile": [
+      {"label":"Heart flutter","note":"two quick warm bells and a sparkle","tones":[
+        {"bell":"A5","t0":0,"dur":0.2,"gain":0.08},
+        {"bell":"C#6","t0":0.06,"dur":0.35,"gain":0.08},
+        {"sparkle":true,"t0":0.08}
+      ]},
+      {"label":"Glimmer","note":"a sparkle with one high bell","tones":[
+        {"sparkle":true,"t0":0},
+        {"bell":"E6","t0":0.05,"dur":0.4,"gain":0.07}
+      ]},
+      {"label":"Previous","note":"a creature ate a Berry and is Fertile: a warm rising shimmer, three bell notes over a sparkle","tones":[
+        {"bell":"C5","t0":0,"dur":0.3,"gain":0.09},
+        {"bell":"E5","t0":0.07,"dur":0.3,"gain":0.09},
+        {"bell":"A5","t0":0.14,"dur":0.45,"gain":0.1},
+        {"sparkle":true,"t0":0.1}
+      ]}
+    ],
+    "hatch": [
+      {"label":"Crack","note":"a shell crack and a crumble","tones":[
+        {"wave":"noise","f0":3000,"q":1.5,"t0":0,"dur":0.02,"gain":0.12},
+        {"wave":"noise","f0":1800,"q":1,"t0":0.03,"dur":0.06,"gain":0.08}
+      ]},
+      {"label":"Pop out","note":"a crack then a rising pop","tones":[
+        {"wave":"noise","f0":2500,"q":1.2,"t0":0,"dur":0.03,"gain":0.1},
+        {"wave":"sine","f0":"G4","f1":"G5","t0":0.04,"dur":0.08,"gain":0.1}
+      ]}
+    ],
+    "bump": [
+      {"label":"Thump","note":"a deeper soft thump","tones":[
+        {"wave":"sine","f0":"E3","f1":"B2","t0":0,"dur":0.1,"gain":0.16}
+      ]},
+      {"label":"Boing","note":"a little springy wobble","tones":[
+        {"wave":"sine","f0":"D4","f1":"A3","t0":0,"dur":0.06,"gain":0.1},
+        {"wave":"sine","f0":"A3","f1":"C4","t0":0.06,"dur":0.06,"gain":0.07}
+      ]},
+      {"label":"Knock","note":"a woody knock","tones":[
+        {"wave":"noise","f0":800,"q":3,"t0":0,"dur":0.04,"gain":0.1},
+        {"wave":"triangle","f0":"G3","t0":0,"dur":0.05,"gain":0.08}
+      ]}
+    ],
+    "controlCreature": [
+      {"label":"Link up","note":"a quick sine rise and a bell","tones":[
+        {"wave":"sine","f0":"A4","f1":"E5","t0":0,"dur":0.08,"gain":0.08},
+        {"bell":"A5","t0":0.07,"dur":0.25,"gain":0.08}
+      ]},
+      {"label":"Three up","note":"three quick bells, up","tones":[
+        {"bell":"C5","t0":0,"dur":0.15,"gain":0.08},
+        {"bell":"E5","t0":0.05,"dur":0.15,"gain":0.08},
+        {"bell":"G5","t0":0.1,"dur":0.25,"gain":0.08}
+      ]},
+      {"label":"Snap on","note":"a click and a held tone","tones":[
+        {"wave":"noise","f0":"C6","q":1.2,"t0":0,"dur":0.03,"gain":0.06},
+        {"wave":"triangle","f0":"E5","t0":0.02,"dur":0.18,"gain":0.06}
+      ]}
+    ],
+    "controlObserver": [
+      {"label":"Let go","note":"a sine fall and a lower bell","tones":[
+        {"wave":"sine","f0":"E5","f1":"A4","t0":0,"dur":0.08,"gain":0.08},
+        {"bell":"E5","t0":0.07,"dur":0.25,"gain":0.08}
+      ]},
+      {"label":"Three down","note":"three quick bells, down","tones":[
+        {"bell":"G5","t0":0,"dur":0.15,"gain":0.08},
+        {"bell":"E5","t0":0.05,"dur":0.15,"gain":0.08},
+        {"bell":"C5","t0":0.1,"dur":0.25,"gain":0.08}
+      ]},
+      {"label":"Float off","note":"a soft triangle tone drifting down","tones":[
+        {"wave":"triangle","f0":"B5","f1":"E5","t0":0,"dur":0.25,"gain":0.06}
+      ]}
+    ],
+    "tick": [
+      {"label":"Click","note":"a tiny noise click","tones":[
+        {"wave":"noise","f0":5000,"q":2,"t0":0,"dur":0.012,"gain":0.05}
+      ]},
+      {"label":"Tock","note":"a short lower tock","tones":[
+        {"wave":"triangle","f0":"C6","f1":"B5","t0":0,"dur":0.03,"gain":0.06}
+      ]},
+      {"label":"Blip","note":"a very short rising blip","tones":[
+        {"wave":"sine","f0":"D6","f1":"G6","t0":0,"dur":0.03,"gain":0.05}
+      ]}
+    ],
+    "attach": [
+      {"label":"Clip on","note":"two clicks, the second higher","tones":[
+        {"wave":"noise","f0":3000,"q":2,"t0":0,"dur":0.015,"gain":0.07},
+        {"wave":"noise","f0":4500,"q":2,"t0":0.04,"dur":0.015,"gain":0.07}
+      ]},
+      {"label":"Rise","note":"a short triangle rise","tones":[
+        {"wave":"triangle","f0":"C5","f1":"G5","t0":0,"dur":0.07,"gain":0.08}
+      ]},
+      {"label":"Magnet","note":"a small bell after a rising buzz","tones":[
+        {"wave":"square","f0":"G4","f1":"D5","t0":0,"dur":0.05,"gain":0.03},
+        {"bell":"D6","t0":0.04,"dur":0.15,"gain":0.06}
+      ]}
+    ],
+    "detach": [
+      {"label":"Unclip","note":"two clicks, the second lower","tones":[
+        {"wave":"noise","f0":4500,"q":2,"t0":0,"dur":0.015,"gain":0.07},
+        {"wave":"noise","f0":3000,"q":2,"t0":0.04,"dur":0.015,"gain":0.07}
+      ]},
+      {"label":"Fall","note":"a short triangle fall","tones":[
+        {"wave":"triangle","f0":"G5","f1":"C5","t0":0,"dur":0.07,"gain":0.08}
+      ]},
+      {"label":"Release","note":"a falling buzz into a lower bell","tones":[
+        {"wave":"square","f0":"D5","f1":"G4","t0":0,"dur":0.05,"gain":0.03},
+        {"bell":"G5","t0":0.04,"dur":0.15,"gain":0.06}
+      ]}
+    ],
+    "ready": [
+      {"label":"Bell tick","note":"a single bell","tones":[
+        {"bell":"A5","t0":0,"dur":0.2,"gain":0.12}
+      ]},
+      {"label":"Wood block","note":"a short woody tock","tones":[
+        {"wave":"triangle","f0":"E5","t0":0,"dur":0.06,"gain":0.15},
+        {"wave":"noise","f0":2000,"q":3,"t0":0,"dur":0.02,"gain":0.06}
+      ]},
+      {"label":"Low beep","note":"a lower, rounder beep","tones":[
+        {"wave":"sine","f0":"E5","t0":0,"dur":0.14,"gain":0.16}
+      ]}
+    ],
+    "go": [
+      {"label":"Go bells","note":"a bright bell chord","tones":[
+        {"bell":"A5","t0":0,"dur":0.5,"gain":0.1},
+        {"bell":"C#6","t0":0,"dur":0.5,"gain":0.08},
+        {"bell":"E6","t0":0,"dur":0.5,"gain":0.08}
+      ]},
+      {"label":"Sweep up","note":"a rising tone with a sparkle","tones":[
+        {"wave":"sine","f0":"A5","f1":"A6","t0":0,"dur":0.2,"gain":0.15},
+        {"sparkle":true,"t0":0.12}
+      ]},
+      {"label":"Long beep","note":"an octave-up beep with a fifth","tones":[
+        {"wave":"sine","f0":"A6","t0":0,"dur":0.4,"gain":0.14},
+        {"wave":"sine","f0":"E6","t0":0,"dur":0.4,"gain":0.06}
+      ]}
+    ],
+    "load": [
+      {"label":"Wide arpeggio","note":"C G C E, wider steps","tones":[
+        {"bell":"C5","t0":0,"dur":0.3,"gain":0.1},
+        {"bell":"G5","t0":0.06,"dur":0.3,"gain":0.1},
+        {"bell":"C6","t0":0.12,"dur":0.3,"gain":0.1},
+        {"bell":"E6","t0":0.18,"dur":0.4,"gain":0.1},
+        {"sparkle":true,"t0":0.2}
+      ]},
+      {"label":"Swell","note":"a soft chord fading in, then a sparkle","tones":[
+        {"wave":"sine","f0":"C4","t0":0,"dur":0.6,"gain":0.05},
+        {"wave":"sine","f0":"G4","t0":0,"dur":0.6,"gain":0.04},
+        {"wave":"sine","f0":"E5","t0":0.1,"dur":0.5,"gain":0.04},
+        {"sparkle":true,"t0":0.35}
+      ]},
+      {"label":"Chime pair","note":"two bells an octave apart","tones":[
+        {"bell":"C5","t0":0,"dur":0.35,"gain":0.1},
+        {"bell":"C6","t0":0.1,"dur":0.5,"gain":0.1}
+      ]}
+    ],
+    "resume": [
+      {"label":"Quick fall","note":"a short falling C major arpeggio","tones":[
+        {"bell":"G5","t0":0,"dur":0.2,"gain":0.1},
+        {"bell":"E5","t0":0.05,"dur":0.2,"gain":0.1},
+        {"bell":"C5","t0":0.1,"dur":0.3,"gain":0.1}
+      ]},
+      {"label":"Exhale","note":"a soft falling sine sweep","tones":[
+        {"wave":"sine","f0":"C6","f1":"C5","t0":0,"dur":0.25,"gain":0.08}
+      ]},
+      {"label":"Sparkle fall","note":"a sparkle then one low bell","tones":[
+        {"sparkle":true,"t0":0},
+        {"bell":"C5","t0":0.1,"dur":0.4,"gain":0.1}
+      ]}
+    ],
+    "pause": [
+      {"label":"Hold bell","note":"one bell and a sparkle","tones":[
+        {"bell":"G5","t0":0,"dur":0.4,"gain":0.1},
+        {"sparkle":true,"t0":0.08}
+      ]}
+    ],
+    "save": [
+      {"label":"Triple chime","note":"G5, B5, D6","tones":[
+        {"bell":"G5","t0":0,"dur":0.2,"gain":0.11},
+        {"bell":"B5","t0":0.08,"dur":0.2,"gain":0.11},
+        {"bell":"D6","t0":0.16,"dur":0.45,"gain":0.12}
+      ]},
+      {"label":"Stamp","note":"a firm low thump and one high bell","tones":[
+        {"wave":"sine","f0":"G3","f1":"D3","t0":0,"dur":0.12,"gain":0.14},
+        {"bell":"G6","t0":0.02,"dur":0.35,"gain":0.08}
+      ]},
+      {"label":"Gentle ding","note":"a single soft bell with a sparkle","tones":[
+        {"bell":"D6","t0":0,"dur":0.5,"gain":0.11},
+        {"sparkle":true,"t0":0.05}
+      ]}
+    ],
+    "error": [
+      {"label":"Low honk","note":"one longer sawtooth honk","tones":[
+        {"wave":"sawtooth","f0":"D3","f1":"C3","t0":0,"dur":0.22,"gain":0.05}
+      ]},
+      {"label":"Minor second","note":"two clashing square tones","tones":[
+        {"wave":"square","f0":"E4","t0":0,"dur":0.15,"gain":0.03},
+        {"wave":"square","f0":"F4","t0":0,"dur":0.15,"gain":0.03}
+      ]},
+      {"label":"Thunk thunk","note":"two dull low thumps","tones":[
+        {"wave":"sine","f0":"C3","f1":"A2","t0":0,"dur":0.08,"gain":0.16},
+        {"wave":"sine","f0":"C3","f1":"A2","t0":0.13,"dur":0.08,"gain":0.14}
+      ]}
+    ],
+    "kirvy": [
+      {"label":"Bells","note":"the same tune on bells","tones":[
+        {"bell":"F3","t0":0,"dur":0.25,"gain":0.1},
+        {"bell":"G3","t0":0.25,"dur":0.25,"gain":0.1},
+        {"bell":"A3","t0":0.5,"dur":0.25,"gain":0.1},
+        {"bell":"B3","t0":0.75,"dur":0.25,"gain":0.1},
+        {"bell":"A3","t0":1,"dur":0.25,"gain":0.1},
+        {"bell":"B3","t0":1.25,"dur":0.25,"gain":0.1},
+        {"bell":"C4","t0":1.5,"dur":0.5,"gain":0.1},
+        {"bell":"G3","t0":2,"dur":0.25,"gain":0.1},
+        {"bell":"G3","t0":2.25,"dur":0.25,"gain":0.1},
+        {"bell":"G4","t0":2.75,"dur":0.25,"gain":0.1},
+        {"bell":"F4","t0":3,"dur":0.5,"gain":0.1},
+        {"bell":"E4","t0":3.5,"dur":0.25,"gain":0.1},
+        {"bell":"D4","t0":3.75,"dur":0.5,"gain":0.1},
+        {"bell":"E4","t0":4.25,"dur":0.25,"gain":0.1},
+        {"bell":"C4","t0":4.5,"dur":0.5,"gain":0.1},
+        {"bell":"C5","t0":5.25,"dur":0.5,"gain":0.1}
+      ]},
+      {"label":"Triangle","note":"the same tune, softer, on a triangle wave","tones":[
+        {"wave":"triangle","f0":"F3","t0":0,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"G3","t0":0.25,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"A3","t0":0.5,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"B3","t0":0.75,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"A3","t0":1,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"B3","t0":1.25,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"C4","t0":1.5,"dur":0.5,"gain":0.18},
+        {"wave":"triangle","f0":"G3","t0":2,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"G3","t0":2.25,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"G4","t0":2.75,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"F4","t0":3,"dur":0.5,"gain":0.18},
+        {"wave":"triangle","f0":"E4","t0":3.5,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"D4","t0":3.75,"dur":0.5,"gain":0.18},
+        {"wave":"triangle","f0":"E4","t0":4.25,"dur":0.25,"gain":0.18},
+        {"wave":"triangle","f0":"C4","t0":4.5,"dur":0.75,"gain":0.18},
+        {"wave":"triangle","f0":"C5","t0":5.25,"dur":0.75,"gain":0.18}
+      ]},
+      {"label":"Up an octave","note":"the same tune an octave higher, quicker notes","tones":[
+        {"wave":"sine","f0":"F4","t0":0,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"G4","t0":0.25,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"A4","t0":0.5,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"B4","t0":0.75,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"A4","t0":1,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"B4","t0":1.25,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"C5","t0":1.5,"dur":0.4,"gain":0.15},
+        {"wave":"sine","f0":"G4","t0":2,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"G4","t0":2.25,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"G5","t0":2.75,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"F5","t0":3,"dur":0.4,"gain":0.15},
+        {"wave":"sine","f0":"E5","t0":3.5,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"D5","t0":3.75,"dur":0.4,"gain":0.15},
+        {"wave":"sine","f0":"E5","t0":4.25,"dur":0.2,"gain":0.15},
+        {"wave":"sine","f0":"C5","t0":4.5,"dur":0.6000000000000001,"gain":0.15},
+        {"wave":"sine","f0":"C6","t0":5.25,"dur":0.6000000000000001,"gain":0.15}
+      ]}
+    ]
+  }
+}

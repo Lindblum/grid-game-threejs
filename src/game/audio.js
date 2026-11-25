@@ -1,24 +1,10 @@
-// Sound effects (SOUND_EFFECTS: recorded samples from public/sounds, and ones generated from tones),
+import SOUND_DATA from '../data/sounds.json' with { type: 'json' };
+
+// Sound effects (SOUND_EFFECTS, from src/data/sounds.json: recorded samples from public/sounds, and ones generated from tones),
 // positional sound, the music, and spreading a turn's sounds over the turn.
 // The samples are in public/sounds/ and the music in public/music/ (served as they are, under the base path).
 const sound = (name) => `${import.meta.env.BASE_URL}sounds/${name}.wav`;
-const berryGrowUrl = sound('fruit');
-const waitUrl = sound('wait');
-const assignUrl = sound('assign');
-const creatureDoneUrl = sound('done');
-const creatureTrappedUrl = sound('trapped');
-const creatureDeathUrl = sound('death');
-const eatUrl = sound('bite');
-const sipUrl = sound('sip');
-const ineffectiveUrl = sound('ineffective');
-const breezeUrl = sound('breeze');
-const buzzUrl = sound('buzz');
-const slitherUrl = sound('slither');
-const skitterUrl = sound('skitter');
-const hatchUrl = sound('hatch');
-const mateUrl = sound('mate');
 const soilUrl = `${import.meta.env.BASE_URL}music/soil.wav`;
-const excreteUrl = sound('excrete');
 
 let ctx = null;
 let soundVolume = 1; // Options → Accessibility → Sounds: 0 (off) to 1
@@ -246,164 +232,104 @@ export const NOTE_FREQUENCY = Object.freeze({
 });
 const NOTE = NOTE_FREQUENCY;
 
-const OPENING_NOTES = [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6];
-
 /** A bell-like note: a sine at `f` Hz plus a quieter, shorter octave above it. */
 const bell = (f, t0, dur = 0.35, gain = 0.14) => [
   { wave: WAVE_TYPES.SINE, f0: f, f1: f * 0.998, t0, dur, gain },
   { wave: WAVE_TYPES.SINE, f0: f * 2, f1: f * 2 * 0.998, t0, dur: dur * 0.6, gain: gain * 0.3 },
 ];
-/** The opening arpeggio's notes (Hz): C E G C, rising. */
+/** A soft high fizz of noise (sounds.json: { sparkle: true, t0 }). */
 const SPARKLE = { wave: WAVE_TYPES.NOISE, f0: NOTE.Fs8, q: 1.2, dur: 0.18, gain: 0.03 };
 
-const _1_2 = 1 / 2;
-const _1_3 = 1 / 3;
-const _2_3 = 2 / 3;
-const _1_4 = 1 / 4;
-const _3_4 = 3 / 4;
 
-export const SOUND_EFFECTS = {
-  // ---- recorded (public/sounds/)
-  berryGrow: { file: berryGrowUrl }, // a tree grew a Berry
-  wait: { file: waitUrl }, // a creature went into Wait (selected, or X)
-  assign: { file: assignUrl }, // a creature was given something to do (Wander, or sent to a target)
-  creatureDone: { file: creatureDoneUrl }, // a walking creature reached its target (also: freed)
-  creatureTrapped: { file: creatureTrappedUrl }, // a creature got walled in
-  creatureDeath: { file: creatureDeathUrl }, // a creature died
-  eat: { file: eatUrl },
-  sip: { file: sipUrl }, // a creature drinking Water
-  waterSip: { file: sipUrl }, // Dirt or a tree soaking up Water
-  ineffective: { file: ineffectiveUrl }, // an order nothing could carry out
-  breeze: { file: breezeUrl }, // clouds blown away
-  buzz: { file: buzzUrl }, // a Buzzy moving or turning
-  slither: { file: slitherUrl }, // a Squirmy / Slither moving
-  skitter: { file: skitterUrl }, // a Crawly moving
-  excrete: { file: excreteUrl },
-  // ---- generated
-  place: { // bright little "plip": a block placed
-    tones: [
-      { wave: WAVE_TYPES.TRIANGLE, f0: NOTE.C5, f1: NOTE.A5, t0: 0, dur: 0.09, gain: 0.22 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.C6, f1: NOTE.E6, t0: 0.05, dur: 0.1, gain: 0.12 },
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.Fs7, t0: 0, dur: 0.03, gain: 0.08 },
-    ],
-  },
-  delete: { // low crunchy "thunk": a block deleted
-    tones: [
-      { wave: WAVE_TYPES.SQUARE, f0: NOTE.Ds4, f1: NOTE.Fs2, t0: 0, dur: 0.16, gain: 0.08 },
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.F5, q: 0.6, t0: 0, dur: 0.14, gain: 0.25 },
-    ],
-  },
-  pangHunger: { // a subtle stomach grumble: a low, wobbling growl over a muffled rumble (needs.js)
-    tones: [
-      { wave: WAVE_TYPES.NOISE, f0: 130, q: 2.5, t0: 0, dur: 0.42, gain: 0.05 },
-      { wave: WAVE_TYPES.SINE, f0: 92, f1: 71, t0: 0, dur: 0.16, gain: 0.05 },
-      { wave: WAVE_TYPES.SINE, f0: 78, f1: 108, t0: 0.13, dur: 0.14, gain: 0.04 },
-      { wave: WAVE_TYPES.SINE, f0: 104, f1: 62, t0: 0.25, dur: 0.2, gain: 0.04 },
-      { wave: WAVE_TYPES.TRIANGLE, f0: 60, f1: 52, t0: 0.3, dur: 0.16, gain: 0.03 },
-    ],
-  },
-  pangThirst: { // a drier, higher grumble with a parched little rasp
-    tones: [
-      { wave: WAVE_TYPES.NOISE, f0: 300, q: 2, t0: 0, dur: 0.3, gain: 0.035 },
-      { wave: WAVE_TYPES.SINE, f0: 150, f1: 118, t0: 0, dur: 0.13, gain: 0.04 },
-      { wave: WAVE_TYPES.SINE, f0: 128, f1: 160, t0: 0.11, dur: 0.12, gain: 0.03 },
-      { wave: WAVE_TYPES.NOISE, f0: 2600, q: 1.5, t0: 0.2, dur: 0.12, gain: 0.025 },
-    ],
-  },
-  hurt: { // a little crunch: bursts of filtered noise over a quick falling thud
-    tones: [
-      { wave: WAVE_TYPES.NOISE, f0: 1100, q: 0.6, t0: 0, dur: 0.07, gain: 0.22 },
-      { wave: WAVE_TYPES.NOISE, f0: 2800, q: 1.2, t0: 0.025, dur: 0.05, gain: 0.12 },
-      { wave: WAVE_TYPES.NOISE, f0: 650, q: 0.8, t0: 0.055, dur: 0.09, gain: 0.16 },
-      { wave: WAVE_TYPES.SQUARE, f0: 260, f1: 85, t0: 0, dur: 0.11, gain: 0.045 },
-    ],
-  },
-  churn: { // light low gurgle: swallowed food moving along a creature's body
-    tones: [
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.A3, q: 1.4, t0: 0, dur: 0.16, gain: 0.05 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G3, f1: NOTE.C3, t0: 0.02, dur: 0.11, gain: 0.06 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.E3, f1: NOTE.A2, t0: 0.1, dur: 0.12, gain: 0.045 },
-    ],
-  },
-  fertile: { // a creature ate a Berry and is Fertile: a warm rising shimmer, three bell notes over a sparkle
-    tones: [...bell(NOTE.C5, 0, 0.3, 0.09), ...bell(NOTE.E5, 0.07, 0.3, 0.09), ...bell(NOTE.A5, 0.14, 0.45, 0.1), { ...SPARKLE, t0: 0.1 }],
-  },
-  mate: { file: mateUrl }, // mating (each turn of it)
-  hatch: { file: hatchUrl }, // an Egg hatches
-  birth: { // a creature hatched out: a bright little chirp, rising twice
-    tones: [
-      { wave: WAVE_TYPES.SINE, f0: NOTE.E6, f1: NOTE.B6, t0: 0, dur: 0.07, gain: 0.12 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G6, f1: NOTE.D7, t0: 0.1, dur: 0.08, gain: 0.12 },
-      ...bell(NOTE.C6, 0.2, 0.35, 0.08),
-    ],
-  },
-  bump: { // soft, muted low "bonk": a controlled creature was steered where it can't go
-    tones: [
-      { wave: WAVE_TYPES.SINE, f0: NOTE.A3, f1: NOTE.E3, t0: 0, dur: 0.09, gain: 0.14 },
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.C5, q: 0.7, t0: 0, dur: 0.04, gain: 0.05 },
-    ],
-  },
-  // the controls (R3): two bell notes, rising as you take control of the creature (and its view), falling as you let go
-  controlCreature: { tones: [...bell(NOTE.E5, 0, 0.16, 0.1), ...bell(NOTE.A5, 0.08, 0.25, 0.1)] },
-  controlObserver: { tones: [...bell(NOTE.A5, 0, 0.16, 0.1), ...bell(NOTE.E5, 0.08, 0.25, 0.1)] },
-  tick: { tones: [{ wave: WAVE_TYPES.SINE, f0: NOTE.Fs6, f1: NOTE.F6, t0: 0, dur: 0.035, gain: 0.05 }] }, // menu navigation, tool change
-  // XR panels: a click as one snaps onto a controller, a softer one as it comes off
-  attach: {
-    tones: [
-      { wave: WAVE_TYPES.SINE, f0: NOTE.E5, f1: NOTE.B5, t0: 0, dur: 0.05, gain: 0.08 },
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.C6, q: 1.2, t0: 0.03, dur: 0.03, gain: 0.06 },
-    ],
-  },
-  detach: {
-    tones: [
-      { wave: WAVE_TYPES.NOISE, f0: NOTE.C6, q: 1.2, t0: 0, dur: 0.03, gain: 0.05 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.B5, f1: NOTE.E5, t0: 0.02, dur: 0.06, gain: 0.06 },
-    ],
-  },
-  // the countdown: "ready" on A5, "go" an octave higher
-  ready: { whenRunning: true, tones: [{ wave: WAVE_TYPES.SINE, f0: NOTE.A5, f1: NOTE.A5, t0: 0, dur: 0.16, gain: 0.16 }] }, // countdown, each second before 0
-  go: { whenRunning: true, tones: [{ wave: WAVE_TYPES.SINE, f0: NOTE.A6, f1: NOTE.A6, t0: 0, dur: 0.4, gain: 0.18 }] }, // countdown at 0
-  load: { // New / Load (and the game opening): sparkly rising arpeggio, C E G C
-    tones: [...OPENING_NOTES.flatMap((f, i) => bell(f, i * 0.06, _1_3, 0.1)), { ...SPARKLE, t0: 0.2 }],
-  },
-  resume: { // leaving the pause menu: the opening arpeggio backwards, the sparkle first
-    tones: [{ ...SPARKLE, t0: 0 }, ...[...OPENING_NOTES].reverse().flatMap((f, i) => bell(f, 0.02 + i * 0.06, 0.32, 0.1))],
-  },
-  pause: { // opening Options (pausing): Resume's sequence reversed, the arpeggio then the sparkle
-    tones: [...OPENING_NOTES.flatMap((f, i) => bell(f, i * 0.06, 0.32, 0.1)), { ...SPARKLE, t0: 0.02 + OPENING_NOTES.length * 0.06 }],
-  },
-  save: { // confident "ding-dong", G5 then D6, over a soft low thump
-    tones: [...bell(NOTE.G5, 0, _1_4, 0.13), ...bell(NOTE.D6, 0.12, 0.45, 0.13), { wave: WAVE_TYPES.TRIANGLE, f0: NOTE.G3, f1: NOTE.G3 * 0.97, t0: 0, dur: 0.2, gain: 0.08 }],
-  },
-  error: { // short low double buzz
-    tones: [
-      { wave: WAVE_TYPES.SAWTOOTH, f0: NOTE.Fs3, f1: NOTE.D3, t0: 0, dur: 0.12, gain: 0.05 },
-      { wave: WAVE_TYPES.SAWTOOTH, f0: NOTE.Fs3, f1: NOTE.D3, t0: 0.15, dur: 0.12, gain: 0.05 },
-    ],
-  },
-  kirvy: {
-    whenRunning: true,
-    tones: [
-      { wave: WAVE_TYPES.SINE, f0: NOTE.F3, t0: 0.00, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G3, t0: 0.25, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.A3, t0: 0.50, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.B3, t0: 0.75, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.A3, t0: 1.00, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.B3, t0: 1.25, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.C4, t0: 1.50, dur: 0.50, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G3, t0: 2.00, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G3, t0: 2.25, dur: 0.25, gain: 0.25 },
+/** A note name from sounds.json ('C5', 'F#7') or a number of Hz, as Hz. */
+function toHz(f, where) {
+  if (f == null || typeof f === 'number') return f;
+  const hz = NOTE[f.replace('#', 's')];
+  if (hz == null) throw new Error(`sounds.json: ${where} has unknown note ${f}`);
+  return hz;
+}
 
-      { wave: WAVE_TYPES.SINE, f0: NOTE.G4, t0: 2.75, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.F4, t0: 3.00, dur: 0.50, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.E4, t0: 3.50, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.D4, t0: 3.75, dur: 0.50, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.E4, t0: 4.25, dur: 0.25, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.C4, t0: 4.50, dur: 0.75, gain: 0.25 },
-      { wave: WAVE_TYPES.SINE, f0: NOTE.C5, t0: 5.25, dur: 0.75, gain: 0.25 },
-    ],
+/**
+ * sounds.json's tones as Tones: notes named ('C5', 'F#7') or in Hz; two shorthands:
+ *   { bell: note, t0, dur, gain }   a bell-like note (bell())
+ *   { sparkle: true, t0 }           a soft high fizz of noise (SPARKLE)
+ */
+function tonesFrom(list, name) {
+  return list.flatMap((t) => {
+    if (t.bell != null) return bell(toHz(t.bell, name), t.t0 ?? 0, t.dur, t.gain);
+    if (t.sparkle) return [{ ...SPARKLE, t0: t.t0 ?? 0 }];
+    const wave = t.wave ?? WAVE_TYPES.SINE;
+    if (!Object.values(WAVE_TYPES).includes(wave)) throw new Error(`sounds.json: ${name} has unknown wave ${wave}`);
+    return [{ ...t, wave, f0: toHz(t.f0, name), f1: toHz(t.f1, name) }];
+  });
+}
+
+/**
+ * Every sound effect, by name: src/data/sounds.json (edit it there). Each entry has `file`
+ * (a recording, public/sounds/<file>.wav; `gain` default 0.8) or `tones` (generated, see above);
+ * `whenRunning`; `note`: free text.
+ */
+export const SOUND_EFFECTS = Object.fromEntries(Object.entries(SOUND_DATA.sounds).map(([name, s]) => [name, effectFrom(s, name)]));
+
+/** A sounds.json entry (`file` or `tones`) as a SoundEffect. */
+function effectFrom(s, name) {
+  return {
+    ...(s.file && { file: sound(s.file) }),
+    ...(s.gain != null && { gain: s.gain }),
+    ...(s.whenRunning && { whenRunning: true }),
+    ...(s.tones && { tones: tonesFrom(s.tones, name) }),
+  };
+}
+
+/**
+ * sounds.json `candidates`: alternatives to audition before swapping one in (tools/effects.html),
+ * by the sound they'd replace (or a new name): [{ label, note, file | tones }]. Unused by the game.
+ */
+export const SOUND_CANDIDATES = SOUND_DATA.candidates ?? {};
+
+/**
+ * Plays sounds.json-style entry `def` ({ file } or { tones }, as in SOUND_EFFECTS or
+ * SOUND_CANDIDATES) straight away, not positioned (tools/effects.html: auditioning sounds).
+ * Returns { stop } (cuts it off), or null with no audio; `onEnd` is called once it has
+ * finished or been stopped.
+ */
+export function previewSound(def, onEnd = null) {
+  const c = ac();
+  if (!c) return null;
+  const sfx = effectFrom(def, def.label ?? 'preview');
+  const out = c.createGain(); // (its own output: stopping it cuts just this sound)
+  out.connect(effects);
+  let ended = false, timer = null, src = null;
+  const stop = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    try {
+      src?.stop();
+    } catch {}
+    out.disconnect();
+    onEnd?.();
+  };
+  const t = c.currentTime;
+  if (sfx.tones) {
+    for (const tone of sfx.tones) playTone(c, tone, t, out);
+    const length = Math.max(0, ...sfx.tones.map((x) => (x.t0 ?? 0) + (x.dur ?? 0)));
+    timer = setTimeout(stop, length * 1000 + 80);
+  } else {
+    loadSample(c, sfx.file).then((buf) => {
+      if (ended) return;
+      if (!buf) return stop();
+      src = c.createBufferSource();
+      src.buffer = buf;
+      const g = c.createGain();
+      g.gain.value = sfx.gain ?? 0.8;
+      src.connect(g).connect(out);
+      src.onended = stop;
+      src.start();
+    });
   }
-};
+  return { stop };
+}
 
 const samples = new Map(); // file URL -> Promise<AudioBuffer | null>
 

@@ -5,18 +5,20 @@
 // only take Water that has been still for 2 turns), 6) every 10th turn, a raindrop (Water) appears 1 m
 // from the origin, 7) every 3rd turn, each Nimbus may rain a Water block below it, 8) non-creature
 // blocks are bucketed into same-type groups.
+import { rule } from './rules.js';
 import * as THREE from 'three';
 import { EDGE_SIDES, EDGE_STEPS, GRID, NEIGHBOR_DIRS, cellKey, cmDist2, edgeStepKey, fromCm, isValidCell, latticeBox, randomCellOnSphere, toCm } from './lattice.js';
-import { BEHAVIOR, BLOCK, BLOCK_TYPES, BUFF_TYPES, blockProps, isCreature, canWalkOn, canEat, priorityDietOf, isSingleCreature, isChainCreature, canFly, MATE_TURNS, GESTATION_TURNS } from './blocks.js';
+import { BEHAVIOR, BLOCK, BLOCK_TYPES, BUFF_TYPES, blockProps, isCreature, canWalkOn, canEat, priorityDietOf, isSingleCreature, isChainCreature, canFly, MATE_TURNS } from './blocks.js';
+import { TRANSFORMS } from './transforms.js';
 import { bite, feed, isHungry, isThirsty, MAX_QUENCH } from './needs.js';
 
 
 /** Chance per turn that a creature carrying something in its inventory excretes it (see maybeExcrete). */
-export const EXCRETE_CHANCE = 0.05;
+export const EXCRETE_CHANCE = rule('creatures', 'EXCRETE_CHANCE'); // (rules.json)
 /** …the chance when it's hungry or thirsty (needs.js) and its stomach is full: it makes room for more. */
-export const HUNGRY_EXCRETE_CHANCE = 0.25;
+export const HUNGRY_EXCRETE_CHANCE = rule('creatures', 'HUNGRY_EXCRETE_CHANCE'); // (rules.json)
 /** Chance that a wandering creature decides to move on a given turn (when it has somewhere to go). */
-export const WANDER_MOVE_CHANCE = 0.5;
+export const WANDER_MOVE_CHANCE = rule('creatures', 'WANDER_MOVE_CHANCE'); // (rules.json)
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -298,25 +300,22 @@ export function stepGroups(world) {
   return moved;
 }
 
-/** Rain: one Water drop every RAIN_EVERY turns, RAIN_RADIUS_CM from the origin (1 m). */
-export const RAIN_EVERY = 5;
-export const RAIN_RADIUS_CM = 50;
-
 /**
- * Rain, on turns that are a multiple of RAIN_EVERY: picks a uniformly random point on the
- * sphere of radius RAIN_RADIUS_CM around the origin and puts a Water block in the lattice
- * cell nearest to it (skipped if that cell is already taken). The drop is its own
- * detached group, so stepGroups makes it fall toward the origin on the following turns.
- * Returns the new Water block, or null.
+ * Rain (Options → Rain; transforms.json spawns.rain), on turns that are a multiple of its
+ * `every`: picks a uniformly random point on the sphere of radius `radiusCm` around the origin
+ * and puts its block (Water) in the lattice cell nearest to it (skipped if that cell is already
+ * taken). The drop is its own detached group, so stepGroups makes it fall toward the origin on
+ * the following turns. Returns the new block, or null.
  */
 export function stepRain(world, turn) {
-  if (turn % RAIN_EVERY !== 0) return null;
-  return spawnOnSphere(world, BLOCK.WATER, RAIN_RADIUS_CM);
+  const rain = TRANSFORMS.spawns.rain;
+  if (!rain || turn % rain.every !== 0) return null;
+  return spawnOnSphere(world, rain.block, rain.radiusCm);
 }
 
 /** Fog forms far out: one Fog block every FOG_EVERY turns, FOG_RADIUS_CM from the origin. */
-export const FOG_EVERY = 1;
-export const FOG_RADIUS_CM = 50;
+export const FOG_EVERY = rule('weather', 'FOG_EVERY'); // (rules.json)
+export const FOG_RADIUS_CM = rule('weather', 'FOG_RADIUS_CM'); // (rules.json)
 
 /**
  * Fog forming, on turns that are a multiple of FOG_EVERY: like rain, but a Fog block, placed
@@ -339,11 +338,11 @@ function spawnOnSphere(world, type, radiusCm) {
 }
 
 /** Water can only be absorbed (by trees or Dirt) once it has stayed still this many turns. */
-export const WATER_SETTLE_TURNS = 2;
+export const WATER_SETTLE_TURNS = rule('water', 'WATER_SETTLE_TURNS'); // (rules.json)
 
-/** Water that hasn't moved during the last WATER_SETTLE_TURNS turns (including this one). */
-function isSettledWater(block, turn) {
-  return block.type === BLOCK.WATER && !block.vanishing && !(block.movedTurn > turn - WATER_SETTLE_TURNS);
+/** A block of `type` (Water, or what's being soaked up) that hasn't moved during the last WATER_SETTLE_TURNS turns (including this one). */
+function isSettled(block, turn, type = BLOCK.WATER) {
+  return block.type === type && !block.vanishing && !(block.movedTurn > turn - WATER_SETTLE_TURNS);
 }
 
 /** The block closest to the origin among `blocks` (ties at random). */
@@ -354,45 +353,46 @@ function closestToOrigin(blocks) {
   return nearest[Math.floor(Math.random() * nearest.length)];
 }
 
-/** Chance that a Dirt (or Plop) block next to settled Water absorbs it (and turns into Moss / Wood) each turn. */
-export const DIRT_ABSORB_CHANCE = 1;
-
-/** The soils that soak up settled Water, and what each becomes when it does. */
-const ABSORB_INTO = { [BLOCK.DIRT]: BLOCK.MOSS, [BLOCK.PLOP]: BLOCK.WOOD };
+/** transforms.json soak: each soaking block type's rule (Dirt: Water -> Moss, Plop: Water -> Wood). */
+const SOAK_BY_TYPE = new Map(TRANSFORMS.soak.map((r) => [r.block, r]));
 
 /**
- * Dirt or Plop next to settled Water (see WATER_SETTLE_TURNS) absorbs it: the Water block is
- * deleted — the one closest to the origin, if several touch — and the Dirt becomes Moss, the
- * Plop Wood (ABSORB_INTO). They act one at a time in random order, so each Water is absorbed
- * only once. Returns the number of blocks that changed.
+ * Soaking (transforms.json soak): a block next to settled Water (see WATER_SETTLE_TURNS; or
+ * whatever its rule `soaks`) takes it in with its rule's chance: the Water block is deleted (the
+ * one closest to the origin, if several touch) and the block `becomes` another (Dirt: Moss,
+ * Plop: Wood). They act one at a time in random order, so each Water is absorbed only once.
+ * Returns the number of blocks that changed.
  */
 export function stepDirt(world, turn) {
   let changed = 0;
-  // only soil touching settled Water can soak it up: find it from the Water side (far
+  // only blocks touching settled Water can soak it up: find them from the Water side (far
   // fewer blocks to look at than all the Dirt)
   const candidates = new Set();
-  for (const w of world.ofType(BLOCK.WATER)) {
-    if (!isSettledWater(w, turn)) continue;
-    for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
-      const n = world.blocks.get(cellKey(w.x + dx, w.y + dy, w.z + dz));
-      if (n && ABSORB_INTO[n.type]) candidates.add(n);
+  for (const soaked of new Set(TRANSFORMS.soak.map((r) => r.soaks))) {
+    for (const w of world.ofType(soaked)) {
+      if (!isSettled(w, turn, soaked)) continue;
+      for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
+        const n = world.blocks.get(cellKey(w.x + dx, w.y + dy, w.z + dz));
+        if (n && SOAK_BY_TYPE.get(n.type)?.soaks === soaked) candidates.add(n);
+      }
     }
   }
   for (const d of shuffle([...candidates])) {
+    const r = SOAK_BY_TYPE.get(d.type);
+    if (!r) continue; // (it changed earlier this turn)
     const waters = [];
     for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
       const n = world.blocks.get(cellKey(d.x + dx, d.y + dy, d.z + dz));
-      if (n && isSettledWater(n, turn)) waters.push(n);
+      if (n && isSettled(n, turn, r.soaks)) waters.push(n);
     }
-    if (!waters.length || Math.random() >= DIRT_ABSORB_CHANCE) continue;
+    if (!waters.length || Math.random() >= r.chance) continue;
     const w = closestToOrigin(waters);
-    const into = ABSORB_INTO[d.type];
-    if (!world.consume(d, w, 'waterSip')) continue; // the Water shrinks into the soil (its slot)
-    if (!world.setType(d, into)) continue;
+    if (!world.consume(d, w, r.sound ?? 'waterSip')) continue; // the Water shrinks into the block (its slot)
+    if (!world.setType(d, r.becomes)) continue;
     changed++;
-    // a Plop's Water is used up becoming Wood: its slot stays free, so the new tree can drink
-    // (a tree only drinks while one of its blocks has an empty slot, see World.freeSlotFor)
-    if (into === BLOCK.WOOD) d.inventory = null;
+    // used up becoming the new block (a Plop's Water, becoming Wood): its slot stays free, so
+    // the new tree can drink (a tree only drinks while one of its blocks has an empty slot, see World.freeSlotFor)
+    if (r.usesUpDrink) d.inventory = null;
   }
   return changed;
 }
@@ -732,7 +732,7 @@ function seekMate(world, creature, stepToward, moveTo, ok) {
 }
 
 /** Sound a creature makes consuming a block: sip for Water, eat for anything else. */
-const eatSound = (food) => (food.type === BLOCK.WATER ? 'sip' : 'eat');
+const eatSound = (food) => blockProps(food.type).eatSound ?? 'eat'; // (blocks.json eatSound)
 
 /**
  * `creature` (a one-block creature, or a Squirmy's head) eats block `food`, if its type is in the
@@ -752,7 +752,8 @@ export function creatureEat(world, creature, food) {
   const wasBerry = foodType === BLOCK.BERRY;
   const slot = world.consume(creature, food, eatSound(food));
   if (!slot) return false;
-  feed(world.clusterOf(creature), foodType); // Sate back (Water: Quench)
+  const healed = feed(world.clusterOf(creature), foodType); // Sate back (Water: Quench; a Berry: HP too)
+  if (healed > 0) world.emit('creatureBerryHeal', { block: creature, hp: healed });
   // some foods give a buff (blocks.js eatBuffs, e.g. a Crawly eating a Berry: Rockbiter); the
   // food is used up into the buff, so it leaves the inventory slot it went into
   world.useBuffCharges(creature, foodType); // a buff's priority food uses up one of its charges
@@ -900,181 +901,160 @@ export function stepNimbusDrift(world, skip = new Set()) {
   return moved;
 }
 
-/** A Nimbus may rain every NIMBUS_RAIN_EVERY turns, with NIMBUS_RAIN_CHANCE. */
-export const NIMBUS_RAIN_EVERY = 4;
-export const NIMBUS_RAIN_CHANCE = 0.1;
-
 /**
- * Nimbus rain, on turns that are a multiple of NIMBUS_RAIN_EVERY: each Nimbus has a
- * NIMBUS_RAIN_CHANCE chance to put a Water block in the cell below it, if that cell is
- * empty. "Below" is toward the origin (the centre of gravity): the lattice direction
- * closest to the line from the Nimbus to the origin. Returns the number of drops made.
+ * Drips (transforms.json drips: a Nimbus raining), on turns that are a multiple of a drip's
+ * `every`: each of its blocks has `chance` to put a `drops` block (Water) in the cell below it,
+ * if that cell is empty. "Below" is toward the origin (the centre of gravity): the lattice
+ * direction closest to the line from the block to the origin. Returns the number of drops made.
  */
 export function stepNimbus(world, turn) {
-  if (turn % NIMBUS_RAIN_EVERY !== 0) return 0;
   let drops = 0;
-  for (const n of [...world.ofType(BLOCK.NIMBUS)]) {
-    if (!n.x && !n.y && !n.z) continue; // at the origin: no "down"
-    if (Math.random() >= NIMBUS_RAIN_CHANCE) continue;
-    if (n.inventory) continue; // its one slot is busy
-    const [dx, dy, dz] = closestDir(-n.x, -n.y, -n.z);
-    // the drop is excreted, so it grows in out of the cloud (excrete refuses a filled cell)
-    n.inventory = BLOCK.WATER;
-    if (world.excrete([n], null, { cell: { x: n.x + dx, y: n.y + dy, z: n.z + dz } })) drops++;
-    else n.inventory = null;
+  for (const drip of TRANSFORMS.drips) {
+    if (turn % drip.every !== 0) continue;
+    for (const n of [...world.ofType(drip.block)]) {
+      if (!n.x && !n.y && !n.z) continue; // at the origin: no "down"
+      if (Math.random() >= drip.chance) continue;
+      if (n.inventory) continue; // its one slot is busy
+      const [dx, dy, dz] = closestDir(-n.x, -n.y, -n.z);
+      // the drop is excreted, so it grows in out of the cloud (excrete refuses a filled cell)
+      n.inventory = drip.drops;
+      if (world.excrete([n], null, { cell: { x: n.x + dx, y: n.y + dy, z: n.z + dz } })) drops++;
+      else n.inventory = null;
+    }
   }
   return drops;
 }
 
-/** Solid block types (Stone, Dirt, Moss, Wood, Berry): Wood only grows into cells away from these. */
-export const SOLID_TYPES = new Set([BLOCK.STONE, BLOCK.DIRT, BLOCK.PLOP, BLOCK.GLOP, BLOCK.SLOP, BLOCK.MOSS, BLOCK.WOOD, BLOCK.BERRY, BLOCK.CRYSTAL]);
-/** A tree (connected Wood group) needs at least this many Wood blocks to grow Berries. */
-export const BERRY_MIN_TREE_SIZE = 5;
-/** Chance that a big-enough tree with no Berries yet grows a Berry instead of Wood when watered. */
-export const BERRY_CHANCE = 0.4;
-/**
- * A tree carries about one Berry per this many Wood blocks: the Berry chance falls off
- * linearly as the Berries already on it approach that, and is 0 once it has that many.
- */
-export const WOOD_PER_BERRY = 4;
+/** Solid block types (blocks.json `solid`: Stone, Dirt, Moss, Wood, Berry, …): a tree's 'clear' growth only goes into cells away from these. */
+export const SOLID_TYPES = new Set(BLOCK_TYPES.filter((t) => t.solid).map((t) => t.id));
+
+/** transforms.json trees: what a tree is made of, drinks and grows. */
+const TREES = TRANSFORMS.trees;
 
 /**
- * Chance that watered tree `tree` (its Wood blocks) grows a Berry: BERRY_CHANCE, scaled by
- * how much room it has left for Berries (Berry blocks touching its Wood, against one per
- * WOOD_PER_BERRY Wood), so a big tree with few Berries grows them readily and one loaded
- * with them rarely does. 0 below BERRY_MIN_TREE_SIZE.
+ * The chance a watered tree `tree` (its blocks) grows `g` (one of transforms.json trees.grows):
+ * its `chance`, scaled down by how many it already carries (blocks of g's type touching the
+ * tree) against one per `treeBlocksEach` tree blocks, to 0 when it has that many.
  */
-export function berryChance(world, tree) {
-  if (tree.length < BERRY_MIN_TREE_SIZE) return 0;
-  const berries = new Set();
+export function growChance(world, tree, g) {
+  if (g.chance == null) return 1;
+  if (!g.treeBlocksEach) return g.chance;
+  const have = new Set();
   for (const w of tree) {
     for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
       const n = world.blocks.get(cellKey(w.x + dx, w.y + dy, w.z + dz));
-      if (n?.type === BLOCK.BERRY && !n.vanishing) berries.add(n);
+      if (n?.type === g.block && !n.vanishing) have.add(n);
     }
   }
-  const room = 1 - berries.size / (tree.length / WOOD_PER_BERRY);
-  return BERRY_CHANCE * Math.max(0, room);
+  return g.chance * Math.max(0, 1 - have.size / (tree.length / g.treeBlocksEach));
 }
 
-/** Chance that a watered tree (of at least LEAF_MIN_TREE_SIZE Wood) grows Leaves, when it doesn't grow a Berry. */
-export const LEAF_CHANCE = 0.4;
-export const LEAF_MIN_TREE_SIZE = 2;
-/**
- * A tree's thirst: every Wood block has its own Quench (0–MAX_QUENCH, full to start); the tree
- * has a thirst pang now and then (THIRST_PANG_CHANCE a turn: about every 12 turns), and each
- * of its Wood blocks loses TREE_THIRST_LOSS Quench. Drinking Water gives each TREE_DRINK_QUENCH.
- * A pang when the tree is out of Quench (all its Wood at 0) withers one of its Leaves or
- * Berries (at random): it turns to Slop.
- */
-export const THIRST_PANG_CHANCE = 1 / 12;
-export const TREE_THIRST_LOSS = 5; // (half what it was: a full tree runs dry in about 240 turns)
-export const TREE_DRINK_QUENCH = 35;
-/** A tree's (its Wood blocks') Quench, averaged. */
+/** A tree's (its blocks') Quench, averaged. */
 export const treeQuench = (tree) => tree.reduce((n, w) => n + (w.quench ?? MAX_QUENCH), 0) / Math.max(1, tree.length);
-/** A tree's Leaves and Berries: those touching its Wood. */
+/** A tree's foliage that can wither (transforms.json trees.wither.blocks: Leaves, Berries): those touching it. */
 function foliageOf(world, tree) {
   const out = new Set();
   for (const w of tree) {
     for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
       const n = world.blocks.get(cellKey(w.x + dx, w.y + dy, w.z + dz));
-      if (n && !n.vanishing && (n.type === BLOCK.LEAVES || n.type === BLOCK.BERRY)) out.add(n);
+      if (n && !n.vanishing && TREES.wither.blocks.includes(n.type)) out.add(n);
     }
   }
   return [...out];
 }
 
-/** A tree's thirst pang (see THIRST_PANG_CHANCE): its Wood loses Quench, or, out of it, a Leaves or Berry block withers to Slop. */
+/** A tree's thirst pang (trees.thirst): its blocks lose Quench, or, out of it, a piece of its foliage withers (trees.wither: to Slop). */
 function treePang(world, tree) {
   const at = tree[Math.floor(Math.random() * tree.length)];
-  world.emit('treePang', { block: at });
+  world.emit('treePang', { block: at, level: treeQuench(tree) / MAX_QUENCH });
   if (tree.every((w) => (w.quench ?? MAX_QUENCH) <= 0)) {
     const foliage = foliageOf(world, tree);
     if (!foliage.length) return;
     const f = foliage[Math.floor(Math.random() * foliage.length)];
     const { x, y, z, type } = f;
     world.remove(x, y, z);
-    if (world.add(x, y, z, BLOCK.SLOP)) world.emit('treeWither', { block: world.get(x, y, z), was: type });
+    if (world.add(x, y, z, TREES.wither.into)) world.emit('treeWither', { block: world.get(x, y, z), was: type });
     return;
   }
-  for (const w of tree) w.quench = Math.max(0, (w.quench ?? MAX_QUENCH) - TREE_THIRST_LOSS);
+  for (const w of tree) w.quench = Math.max(0, (w.quench ?? MAX_QUENCH) - TREES.thirst.loss);
 }
 
 /**
- * Tree growth, every turn. Wood blocks are bucketed into connected Wood groups (trees).
- * Each may first have a thirst pang (treePang). Then
- * Each tree (in random order, seeing earlier trees' growth) that touches settled Water
- * (still for WATER_SETTLE_TURNS turns) drinks one such Water block — the one closest to the
- * origin, ties at random — and grows one block into
- * a random cell next to the tree that is empty (or is the drunk Water's cell) and touches
- * exactly one Wood and no other Solid block. The new block is Wood, or, for a tree of at
- * least BERRY_MIN_TREE_SIZE Wood, a Berry with berryChance (BERRY_CHANCE, lower the more
- * Berries the tree already has for its size). A tree with no such cell
- * leaves its Water alone. Returns the number of blocks grown.
+ * Tree growth, every turn (transforms.json trees). Blocks of the tree type (Wood) are bucketed
+ * into connected groups (trees). Each may first have a thirst pang (treePang). Then each tree
+ * (in random order, seeing earlier trees' growth) that touches settled Water (still for
+ * WATER_SETTLE_TURNS turns) drinks one such Water block — the one closest to the origin, ties
+ * at random — and grows one block: the first of trees.grows that fits (its `place` has a free
+ * cell, the tree is big enough, its chance comes up: growChance). 'clear' cells are empty (or
+ * the drunk Water's cell) and touch exactly one solid block, the tree's own; 'beside' cells are
+ * any free cell next to it. A tree with nothing to grow leaves its Water alone, unless it's
+ * thirsty (below trees.thirstyBelow of full Quench). Returns the number of blocks grown.
  */
 export function stepWood(world, turn) {
   let grown = 0;
-  for (const tree of shuffle(connectedGroups(world, (block) => block.type === BLOCK.WOOD, undefined, world.ofType(BLOCK.WOOD)))) {
-    if (Math.random() < THIRST_PANG_CHANCE) treePang(world, tree);
+  for (const tree of shuffle(connectedGroups(world, (block) => block.type === TREES.block, undefined, world.ofType(TREES.block)))) {
+    if (Math.random() < TREES.thirst.pangChance) treePang(world, tree);
     // settled Water touching the group; drink the one closest to the origin
     const waters = new Set();
     for (const w of tree) {
       for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
         const n = world.blocks.get(cellKey(w.x + dx, w.y + dy, w.z + dz));
-        if (n && isSettledWater(n, turn)) waters.add(n);
+        if (n && isSettled(n, turn, TREES.drinks)) waters.add(n);
       }
     }
     if (!waters.size) continue;
     const drink = closestToOrigin([...waters]);
     const drinkKey = cellKey(drink.x, drink.y, drink.z);
 
-    // growth cells: free (empty, or the Water about to be drunk), next to the group,
-    // touching exactly one Solid block, which is Wood (Leaves: any free cell next to its Wood)
-    const cells = new Map(), leafCells = new Map();
+    // growth cells: free (empty, or the Water about to be drunk), next to the group; 'clear'
+    // ones touch exactly one solid block, which is the tree's
+    const clear = new Map(), beside = new Map();
     for (const w of tree) {
       for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
         const x = w.x + dx, y = w.y + dy, z = w.z + dz;
         const k = cellKey(x, y, z);
-        if (cells.has(k) || (world.blocks.has(k) && k !== drinkKey)) continue;
-        let solids = 0, woods = 0;
+        if (beside.has(k) || (world.blocks.has(k) && k !== drinkKey)) continue;
+        beside.set(k, { x, y, z });
+        let solids = 0, own = 0;
         for (const [ex, ey, ez] of NEIGHBOR_DIRS) {
           const n = world.blocks.get(cellKey(x + ex, y + ey, z + ez));
           if (n && SOLID_TYPES.has(n.type)) {
             solids++;
-            if (n.type === BLOCK.WOOD) woods++;
+            if (n.type === TREES.block) own++;
           }
         }
-        if (solids === 1 && woods === 1) cells.set(k, { x, y, z });
-        else if (!leafCells.has(k)) leafCells.set(k, { x, y, z });
+        if (solids === 1 && own === 1) clear.set(k, { x, y, z });
       }
     }
-    for (const [k, c] of cells) leafCells.set(k, c);
-    const thirsty = treeQuench(tree) < MAX_QUENCH * 0.75;
-    // what grows: a Berry (less likely the more Berries the tree already carries for its
-    // size), else Leaves (LEAF_CHANCE: in any free cell next to its Wood), else Wood (or
-    // Leaves if there's no room for Wood); with nowhere to grow, a thirsty tree still drinks
-    const leafy = leafCells.size && tree.length >= LEAF_MIN_TREE_SIZE;
-    const kind = cells.size && Math.random() < berryChance(world, tree) ? BLOCK.BERRY
-      : leafy && Math.random() < LEAF_CHANCE ? BLOCK.LEAVES
-        : cells.size ? BLOCK.WOOD : leafy ? BLOCK.LEAVES : null;
-    if (!kind && !thirsty) continue;
-    const pool = kind === BLOCK.LEAVES ? leafCells : cells;
-    const c = kind ? [...pool.values()][Math.floor(Math.random() * pool.size)] : null;
-    const fruit = kind === BLOCK.BERRY;
-    // the Water shrinks into the Wood block drinking it and goes into the tree's inventory
+    const thirsty = treeQuench(tree) < MAX_QUENCH * TREES.thirstyBelow;
+    // what grows: the first of trees.grows that fits and comes up (a Berry, less likely the more
+    // the tree carries; Leaves; Wood; Leaves if there's no room for Wood); with nowhere to grow,
+    // a thirsty tree still drinks
+    let g = null;
+    for (const option of TREES.grows) {
+      const pool = option.place === 'clear' ? clear : beside;
+      if (!pool.size || tree.length < (option.minTreeSize ?? 0)) continue;
+      if (option.chance != null && Math.random() >= growChance(world, tree, option)) continue;
+      g = option;
+      break;
+    }
+    if (!g && !thirsty) continue;
+    const pool = g && (g.place === 'clear' ? clear : beside);
+    const c = g ? [...pool.values()][Math.floor(Math.random() * pool.size)] : null;
+    // the Water shrinks into the block drinking it and goes into the tree's inventory
     // (growing right where the Water was: it is taken at once, so the cell is free)
     const feeder = tree.find((w) => NEIGHBOR_DIRS.some(([dx, dy, dz]) => w.x + dx === drink.x && w.y + dy === drink.y && w.z + dz === drink.z));
     const instant = !!c && cellKey(c.x, c.y, c.z) === drinkKey;
-    if (!world.consume(feeder ?? tree[0], drink, 'waterSip', { instant })) continue; // tree's inventory is full
-    for (const w of tree) w.quench = Math.min(MAX_QUENCH, (w.quench ?? MAX_QUENCH) + TREE_DRINK_QUENCH); // (it drank)
+    if (!world.consume(feeder ?? tree[0], drink, TREES.drinkSound ?? 'waterSip', { instant })) continue; // tree's inventory is full
+    for (const w of tree) w.quench = Math.min(MAX_QUENCH, (w.quench ?? MAX_QUENCH) + TREES.drinkQuench); // (it drank)
     if (!c) continue;
-    // the new block is excreted by the Wood it grows from, so it grows in out of the branch
+    // the new block is excreted by the tree block it grows from, so it grows in out of the branch
     const parent = tree.find((w) => NEIGHBOR_DIRS.some(([dx, dy, dz]) => w.x + dx === c.x && w.y + dy === c.y && w.z + dz === c.z));
-    const made = growFrom(world, parent ?? tree[0], c, kind);
+    const made = growFrom(world, parent ?? tree[0], c, g.block);
     if (made) {
       grown++;
-      if (kind === BLOCK.WOOD) made.quench = treeQuench(tree); // (new Wood: as thirsty as its tree)
-      if (fruit) world.emit('berryGrow', made);
+      if (g.block === TREES.block) made.quench = treeQuench(tree); // (more tree: as thirsty as the rest of it)
+      if (g.event) world.emit(g.event, made);
     }
   }
   return grown;
@@ -1260,17 +1240,33 @@ export function stepFog(world, skip = new Set()) {
   return moved;
 }
 
+/** Chance, each turn, that a block of a `mush` type (Glop, Slop, Plop) flows like Water (stepMush). */
+export const MUSH_FLOW_CHANCE = rule('water', 'MUSH_FLOW_CHANCE'); // (rules.json)
+const MUSH_TYPES = BLOCK_TYPES.filter((t) => t.mush).map((t) => t.id);
+
 /**
- * Blocks of `type` flow toward the origin, each on its own. They act one at a time, nearest
+ * Mush (blocks.js `mush`: Glop, Slop, Plop) is soft: on random turns (MUSH_FLOW_CHANCE, each
+ * block on its own) a block of it flows like Water, down into an empty neighbouring cell
+ * closer to the origin (stepFlow), so heaps of it slump and ooze into hollows. Returns the
+ * set of blocks that moved.
+ */
+export function stepMush(world, skip = new Set()) {
+  const moved = new Set();
+  for (const type of MUSH_TYPES) for (const m of stepFlow(world, type, skip, MUSH_FLOW_CHANCE)) moved.add(m);
+  return moved;
+}
+
+/**
+ * Blocks of `type` flow toward the origin, each on its own (each with chance `chance` this turn). They act one at a time, nearest
  * the origin first (ties in random order), each seeing the moves already made this turn, so
  * a front advances together. A block moves into whichever empty adjacent cell is closest to
  * the origin (ties broken at random), but only if that cell is closer to the origin than the
  * block itself. Blocks in `skip` (already moved this turn) and blocks shrinking away
  * (vanishing) sit still. Returns the set of blocks that moved.
  */
-function stepFlow(world, type, skip) {
+function stepFlow(world, type, skip, chance = 1) {
   const dist2 = (p) => cmDist2(p.x, p.y, p.z);
-  const waters = shuffle([...world.ofType(type)].filter((block) => !skip.has(block) && !block.vanishing));
+  const waters = shuffle([...world.ofType(type)].filter((block) => !skip.has(block) && !block.vanishing && (chance >= 1 || Math.random() < chance)));
   waters.sort((a, b) => dist2(a) - dist2(b)); // stable, so equal distances keep the shuffled order
   const moved = new Set();
   for (const w of waters) {
@@ -1400,7 +1396,7 @@ export function pathToward(world, creature, t) {
 /** Most cells one Walk path search may visit (keeps a turn cheap in big builds). */
 const WALK_SEARCH_LIMIT = 5000;
 /** A walking creature that finds no path this many turns in a row gives up and Wanders. */
-export const WALK_GIVE_UP_TURNS = 5;
+export const WALK_GIVE_UP_TURNS = rule('creatures', 'WALK_GIVE_UP_TURNS'); // (rules.json)
 
 /**
  * First step of a shortest path (fewest steps) from creature `creature` to cell `t`, found by
@@ -1613,15 +1609,15 @@ function endMate(c) {
 }
 
 /**
- * Every turn: each Egg counts down to hatching (GESTATION_TURNS after it was laid or placed, or
+ * Every turn: each Egg counts down to hatching (transforms.json hatch.turns after it was laid or placed, or
  * loaded) and then hatches (World.hatch: it shrinks away, its creature grows in). Its spots
  * follow the creature inside it.
  */
 export function stepEggs(world) {
-  for (const egg of [...world.ofType(BLOCK.EGG)]) {
+  for (const egg of [...world.ofType(TRANSFORMS.hatch.block)]) {
     if (egg.vanishing) continue;
     if (egg.spotsOf !== egg.inventory) world._refreshLook(egg); // (loaded, or just laid: its spots)
-    egg.hatchTurn ??= world.turn + GESTATION_TURNS;
+    egg.hatchTurn ??= world.turn + TRANSFORMS.hatch.turns; // (transforms.json hatch)
     if (world.turn >= egg.hatchTurn) world.hatch(egg);
   }
 }
@@ -1781,9 +1777,6 @@ export function excretableCells(world, creature) {
     .filter((c) => isValidCell(c.x, c.y, c.z) && !world.blocks.has(cellKey(c.x, c.y, c.z)));
 }
 
-/** A creature trapped for this many turns in a row dies. */
-export const TRAPPED_DEATH_TURNS = 15;
-
 /**
  * Whether the neighbour of `creature` at offset (dx, dy, dz) walls it in, for the Trapped rule:
  * a non-creature block, except Fog, which counts as empty space. (Another creature isn't a
@@ -1803,10 +1796,9 @@ function isWalledIn(world, creature) {
  * Trapped bookkeeping, at the start of a creature's turn. A creature walled in by non-creature, non-Fog
  * blocks switches to Trapped (dropping any walk target; event 'creatureTrapped'). A Trapped
  * creature that has an empty (or Fog) neighbouring cell goes back to Wander ('creatureFreed'); otherwise
- * it counts the turn, and on the TRAPPED_DEATH_TURNS-th trapped turn it dies: its body
- * becomes Glop where it lies (World.die; 'creatureDied', with its position, as it starts). Every trapped turn it lives
- * through, it tries to eat its way out (trappedAct). Returns true when the creature is free to
- * act this turn.
+ * it counts the turn and tries to eat its way out (trappedAct). (It doesn't die of it as
+ * such: walled in, it runs out of Breath and then HP, needs.js.) Returns true when the
+ * creature is free to act this turn.
  */
 function checkTrapped(world, creature) {
   if (creature.behavior === BEHAVIOR.TRAPPED) {
@@ -1818,13 +1810,6 @@ function checkTrapped(world, creature) {
       return true;
     }
     creature.trappedTurns = (creature.trappedTurns || 0) + 1;
-    if (creature.trappedTurns >= TRAPPED_DEATH_TURNS) {
-      // it dies: its body becomes Glop where it lies (World.die)
-      const at = { x: creature.x, y: creature.y, z: creature.z };
-      world.die(creature);
-      world.emit('creatureDied', { creature, ...at });
-      return false;
-    }
     trappedAct(world, creature);
     return false;
   }

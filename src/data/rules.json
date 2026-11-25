@@ -1,0 +1,33 @@
+{
+  "_about": "Tuning numbers: each { value, note }. The code reads value (rules.js); note is free text for designers.",
+  "needs": {
+    "MAX_SATE": {"value": 100, "note": "Sate and Quench run from 0 to this."},
+    "MAX_QUENCH": {"value": 100, "note": "Sate and Quench run from 0 to this."},
+    "HUNGRY": {"value": 0.75, "note": "Below this share of its Sate (or Quench), a critter eats (or drinks) anything it can."},
+    "MEAT_SATE": {"value": 50, "note": "Sate one eaten block gives every block of the eater: a creature (meat), or anything else."},
+    "FOOD_SATE": {"value": 30, "note": "Sate one eaten block gives every block of the eater: a creature (meat), or anything else."},
+    "BERRY_HP": {"value": 3, "note": "HP an eaten Berry gives back to every block of the eater (up to its type's full HP): 'creatureBerryHeal'."},
+    "DRINK_QUENCH": {"value": 35, "note": "Quench one drink of Water gives every block of the drinker."},
+    "PANG_DAMAGE": {"value": 1, "note": "HP a pang takes from a block with no Sate (or Quench) left."},
+    "MAX_BREATH": {"value": 100, "note": "Breath runs from 0 to this: a walled-in critter loses BREATH_LOSS a turn, one that can breathe gets BREATH_GAIN back."},
+    "BREATH_LOSS": {"value": 10, "note": "Breath runs from 0 to this: a walled-in critter loses BREATH_LOSS a turn, one that can breathe gets BREATH_GAIN back."},
+    "BREATH_GAIN": {"value": 34, "note": "Breath runs from 0 to this: a walled-in critter loses BREATH_LOSS a turn, one that can breathe gets BREATH_GAIN back."},
+    "HEAL_EVERY": {"value": 5, "note": "Healing: every this many turns, a block at or above HEAL_AT of both its Sate and Quench gets HEAL_HP back."},
+    "HEAL_AT": {"value": 0.5, "note": "Healing: every this many turns, a block at or above HEAL_AT of both its Sate and Quench gets HEAL_HP back."},
+    "HEAL_HP": {"value": 1, "note": "Healing: every this many turns, a block at or above HEAL_AT of both its Sate and Quench gets HEAL_HP back."}
+  },
+  "creatures": {
+    "EXCRETE_CHANCE": {"value": 0.05, "note": "Chance per turn that a creature carrying something in its inventory excretes it (see maybeExcrete)."},
+    "HUNGRY_EXCRETE_CHANCE": {"value": 0.25, "note": "…the chance when it's hungry or thirsty (needs.js) and its stomach is full: it makes room for more."},
+    "WANDER_MOVE_CHANCE": {"value": 0.5, "note": "Chance that a wandering creature decides to move on a given turn (when it has somewhere to go)."},
+    "WALK_GIVE_UP_TURNS": {"value": 5, "note": "A walking creature that finds no path this many turns in a row gives up and Wanders."}
+  },
+  "weather": {
+    "FOG_EVERY": {"value": 1, "note": "Fog forms far out: one Fog block every FOG_EVERY turns, FOG_RADIUS_CM from the origin."},
+    "FOG_RADIUS_CM": {"value": 50, "note": "Fog forms far out: one Fog block every FOG_EVERY turns, FOG_RADIUS_CM from the origin."}
+  },
+  "water": {
+    "WATER_SETTLE_TURNS": {"value": 2, "note": "Water can only be absorbed (by trees or Dirt) once it has stayed still this many turns."},
+    "MUSH_FLOW_CHANCE": {"value": 0.2, "note": "Chance, each turn, that a block of a `mush` type (Glop, Slop, Plop) flows like Water (stepMush)."}
+  }
+}

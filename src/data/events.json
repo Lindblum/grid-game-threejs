@@ -1,0 +1,56 @@
+{
+  "_fields": {
+    "note": "free text for designers (unused by the game)",
+    "at": "where in the event it happens (the sound's place, the pulse's critter): a path into the event's data ('block', 'by', 'blocks.0'); '' or left out: the data itself (events that send just a block)",
+    "sound": "a sound effect (sounds.json) to play there: a name, a {template}, or { \"by\": path, value: name, ... } to pick one by a value in the event (no match: no sound)",
+    "soundGap": "ms: outside a turn, the same sound isn't restarted within this (default 90); during a turn every one plays, spread over it",
+    "pulse": "a pulse (painPulses.js colours: hunger, thirst, breath, hurt, heal, glow) to swell out of the critter at `at`: a name or {template}",
+    "pulseBelow": "only pulse when the event's `level` (0 to 1: how full the need is) is below this",
+    "log": "an event-log line (console and debug panel): { kind, who (a path, default: at), text (a template) }",
+    "words": "lookups for templates: {path|wordsKey} is words[wordsKey][value] (or its 'default')",
+    "templates": "{path} is a value from the event; {path|name}: a block (or block type)'s name; {path|buff}: a buff type's name; {path|describeBuff}: a buff and what's left of it"
+  },
+  "events": {
+    "berryGrow": { "note": "a tree grew a Berry", "sound": "berryGrow", "soundGap": 0 },
+    "creatureBlocked": { "note": "a controlled creature was steered where it can't go", "sound": "bump", "soundGap": 150 },
+    "creatureFertile": { "note": "it ate a Berry: Fertile", "sound": "fertile", "soundGap": 0 },
+    "creatureMating": { "note": "each turn of mating", "sound": "mate", "soundGap": 0 },
+    "eggMade": { "note": "mating done: the one that started it carries an Egg", "log": { "kind": "egg", "text": "carries an Egg" } },
+    "eggHatched": { "sound": "hatch", "soundGap": 0 },
+    "creatureBorn": { "note": "a creature hatched out", "sound": "birth", "soundGap": 0 },
+    "creatureTurned": { "note": "a winged creature turned on the spot", "sound": "buzz", "soundGap": 150 },
+    "creatureMoved": { "note": "moving under its own power: its type's moveSound (blocks.json)", "sound": "{type|moveSound}", "soundGap": 150 },
+    "blockConsumed": {
+      "note": "the sound is the food's eatSound (blocks.json), or waterSip for Dirt / a tree soaking up Water",
+      "at": "block", "sound": "{sound}",
+      "log": { "kind": "consume", "who": "by", "text": "ate {block|name}" }
+    },
+    "blockExcreted": { "at": "block", "sound": "{sound}", "log": { "kind": "excrete", "who": "by", "text": "excreted {block|name}" } },
+    "creaturePang": {
+      "note": "needs.js: a need ran down a notch; it pulses once below half, and hunger and thirst grumble",
+      "at": "block",
+      "pulse": "{kind}", "pulseBelow": 0.5,
+      "sound": { "by": "kind", "hunger": "pangHunger", "thirst": "pangThirst" }, "soundGap": 120
+    },
+    "treePang": { "note": "a tree's thirst (sim.js treePang)", "at": "block", "pulse": "thirst", "pulseBelow": 0.5 },
+    "treeWither": { "at": "block", "log": { "kind": "wither", "text": "{was|name} withered to Slop (its tree is out of Quench)" } },
+    "creatureHurt": {
+      "at": "block", "pulse": "hurt", "sound": "hurt", "soundGap": 80,
+      "log": { "kind": "hurt", "text": "{cause|cause}: {block.hp} HP left" },
+      "words": { "cause": { "bite": "bitten by {by|name}", "hunger": "starving", "thirst": "thirsting", "breath": "suffocating", "default": "hurt" } }
+    },
+    "creatureBerryHeal": {
+      "note": "a Berry gave HP back (needs.js feed); placeholder effects",
+      "at": "block", "pulse": "heal", "sound": "berryHeal", "soundGap": 120,
+      "log": { "kind": "heal", "text": "a Berry healed {hp} HP: {block.hp} HP" }
+    },
+    "inventoryMoved": { "note": "swallowed food moving along a body", "at": "blocks.0", "sound": "churn" },
+    "buffAdded": { "at": "block", "log": { "kind": "buff", "text": "{refreshed|gained} {buff|describeBuff}" }, "words": { "gained": { "true": "refreshed", "default": "gained" } } },
+    "buffChargeUsed": { "at": "block", "log": { "kind": "buff", "text": "used a {type|buff} charge ({charges} left)" } },
+    "buffExpired": { "at": "block", "log": { "kind": "buff", "text": "{type|buff} wore off" } },
+    "behaviorChanged": { "at": "block", "log": { "kind": "behavior", "text": "{from} → {to}" } },
+    "blockBlown": { "note": "clouds blown away: many at once make one breeze", "at": "block", "sound": "{sound}", "soundGap": 250 },
+    "creatureFreed": { "note": "no longer walled in: the same 'made it' sound as arriving", "sound": "creatureDone", "soundGap": 0 },
+    "creatureDied": { "sound": "creatureDeath", "soundGap": 0 }
+  }
+}

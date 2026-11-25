@@ -208,6 +208,10 @@ export const CRYSTAL_THICKNESS_CM = 1.6;
 /** Water refraction (Materials: Procedural): its index of refraction and how deep a body the light crosses (cm). How much light passes through follows its shader's opacity. */
 export const WATER_IOR = 1.33;
 export const WATER_THICKNESS_CM = 1.2;
+/** How strongly what's seen through refracting Water takes on its colour (1: fully, as three draws it; 0: not at all). */
+const WATER_TINT = 0.35;
+/** Water's opacity (blocks.json): Solid materials draw it at this; the procedural shader's waves range round it. */
+const WATER_OPACITY = BLOCK_TYPES.find((t) => t.key === 'WATER').opacity;
 /**
  * Fog and Nimbus scattering (Refraction on, any Materials): what's behind a cloud shows through
  * blurred. Physical transmission with no bending (no thickness) and rough: how rough sets how
@@ -236,6 +240,64 @@ export function facingCode(d) {
   return a * FACING_STEPS + e;
 }
 
+/**
+ * A block type's shader settings (blocks.json `shader`: { patternScale, … }; a field left out is
+ * `neutral`, its look as written in the GLSL): its style's look stretched or shifted. Drawn from
+ * the uTuneA … uTuneF uniforms, a slot per style number (tools/shaders.html tries them out and
+ * writes them back). `slot`: where in those (A.xyzw, B.xyzw, C.xyzw, D.xyzw, E.xyzw, F.xyzw). `names`: a
+ * setting with a few whole values, by name. `seeThrough`: only
+ * the see-through types (opacity below 1: Water, Crystal, Fog, Nimbus) use it. `neutralOf(t)`:
+ * a neutral that differs by type (its material's own).
+ */
+export const SHADER_TUNING = Object.freeze({
+  patternScale: { slot: 0, neutral: 1, min: 0.25, max: 4, step: 0.01, label: 'Pattern scale', note: 'the 3D noise patterns (grain, cells, rings, veins) sampled this much finer (above 1) or coarser' },
+  patternShift: { slot: 1, neutral: 0, min: 0, max: 20, step: 0.01, label: 'Pattern shift', note: 'the noise patterns slid along a diagonal (cm): another part of the same pattern' },
+  stretch: { slot: 12, neutral: 1, min: 0.25, max: 4, step: 0.01, label: 'Pattern stretch', note: 'the noise patterns stretched upright this much (above 1: tall streaks; below 1: flat layers)' },
+  turn: { slot: 13, neutral: 0, min: -180, max: 180, step: 1, label: 'Pattern turn', note: 'the noise patterns turned round the vertical (degrees): grain, veins and stripes run another way' },
+  warp: { slot: 9, neutral: 0, min: 0, max: 2, step: 0.01, label: 'Pattern warp', note: 'the noise patterns pushed about by a smooth noise this far (cm): straight grain and rings wander and swirl' },
+  contrast: { slot: 10, neutral: 1, min: 0, max: 3, step: 0.01, label: 'Pattern contrast', note: 'the pattern\'s light and dark against the block\'s colour times this (0: the plain colour)' },
+  detail: { slot: 11, neutral: 1, min: 0, max: 3, step: 0.01, label: 'Fine detail', note: 'the finest noise (pores, specks, fibres, grain) times this (Procedural materials; Simple leaves it out)' },
+  // a noise layer over any style (one with no pattern of its own too): 0 amount, none
+  noise: { slot: 14, neutral: 0, min: 0, max: 1, step: 0.01, label: 'Noise', note: 'a noise pattern laid over the block (any style, one with no pattern of its own too): how strongly (0: none)' },
+  noiseScale: { slot: 15, neutral: 1, min: 0.1, max: 8, step: 0.01, label: 'Noise scale', note: 'the noise this much finer (above 1) or coarser; it follows the Pattern settings too (scale, shift, stretch, turn, warp)' },
+  noiseType: { slot: 16, neutral: 0, min: 0, max: 2, step: 1, names: ['Blotches', 'Cells', 'Speckles'], label: 'Noise type', note: 'Blotches: soft cloudy patches; Cells: a patchwork of flat cells; Speckles: scattered dots' },
+  noiseColor: { slot: 17, neutral: 0, min: 0, max: 1, step: 0.01, label: 'Noise colour', note: "0: the block's own colour, lighter and darker; 1: toward Color Secondary (a darker shade of the colour where it has none)" },
+  noiseEdge: { slot: 19, neutral: 0, min: 0, max: 1, step: 0.01, label: 'Noise edges', note: "0: soft; 1: hard-edged patches" },
+  noiseBump: { slot: 18, neutral: 0, min: 0, max: 4, step: 0.01, label: 'Noise bump', note: 'the noise raised as a relief this much (Procedural materials; 0: flat)' },
+  // motion (any style; 0 sway and rustle: still): leaves billowing, say
+  sway: { slot: 20, neutral: 0, min: 0, max: 1.5, step: 0.01, label: 'Sway', note: 'the surface moved about in slow waves this far (cm): a canopy billowing (neighbours move together: no gaps)' },
+  swaySpeed: { slot: 21, neutral: 1, min: 0, max: 4, step: 0.01, label: 'Sway speed', note: 'how fast the sway and rustle move' },
+  swaySize: { slot: 22, neutral: 1, min: 0.2, max: 4, step: 0.01, label: 'Sway size', note: 'how wide the sway\'s waves are (above 1: broad swells; below 1: small ripples)' },
+  rustle: { slot: 23, neutral: 0, min: 0, max: 1, step: 0.01, label: 'Rustle', note: 'the pattern itself shifting about (leaves fluttering in place), this much' },
+  roughness: { slot: 2, neutral: 1, min: 0, max: 2, step: 0.01, label: 'Roughness', note: 'the style\'s roughness times this (0: mirror-smooth; 2: chalky)' },
+  metalness: { slot: 3, neutral: 0, min: 0, max: 1, step: 0.01, label: 'Metalness', note: 'added to the style\'s metalness (highlights take the surface colour)' },
+  reflections: { slot: 4, neutral: 1, min: 0, max: 3, step: 0.01, label: 'Reflections', note: 'highlights and reflections times this' },
+  bumpiness: { slot: 5, neutral: 1, min: 0, max: 4, step: 0.01, label: 'Bumpiness', note: 'the style\'s bump mapping (grain, cracks, ridges) times this (Procedural materials)' },
+  glow: { slot: 6, neutral: 1, min: 0, max: 4, step: 0.01, label: 'Glow', note: 'inner glow and cloud scattering times this (Crystal, Glowy, clouds, buff ripples)' },
+  opacity: { slot: 7, neutral: 1, min: 0, max: 2, step: 0.01, seeThrough: true, label: 'Opacity', note: 'how much it hides what\'s behind, times this (below 1: clearer; above: denser). Refracting, how much light passes through' },
+  ior: { slot: 8, neutral: 1.5, neutralOf: (t) => (t.style === BLOCK_STYLE.water ? WATER_IOR : t.style === BLOCK_STYLE.crystal ? CRYSTAL_IOR : CLOUD_IOR), min: 1, max: 2.5, step: 0.01, seeThrough: true, label: 'Index of refraction', note: 'how strongly it bends what\'s seen through it, and how much it reflects (water 1.33, glass 1.5, diamond 2.42; Refraction on, Procedural materials; a cloud blurs only at 1.5)' },
+});
+/** Shader setting `k`'s neutral for block type `t` (as written in the GLSL, or its material's own). */
+export const shaderNeutral = (t, k) => SHADER_TUNING[k].neutralOf?.(t) ?? SHADER_TUNING[k].neutral;
+/** How many style numbers there are (the uniform arrays' length). */
+const STYLE_COUNT = Math.max(...BLOCK_TYPES.map((t) => t.style)) + 1;
+
+/** Block type `t`'s shader settings, every field filled in (SHADER_TUNING's neutral where blocks.json leaves it out). */
+export const shaderSettingsOf = (t) => Object.fromEntries(Object.keys(SHADER_TUNING).map((k) => [k, t.shader?.[k] ?? shaderNeutral(t, k)]));
+
+/** Writes shader settings `values` ({ patternScale, … }) into the uTuneA … uTuneF uniforms' slot for style number `style`. */
+export function setStyleTuning(uniforms, style, values) {
+  const slots = [uniforms.uTuneA, uniforms.uTuneB, uniforms.uTuneC, uniforms.uTuneD, uniforms.uTuneE, uniforms.uTuneF].map((u) => u.value[style]);
+  for (const [k, spec] of Object.entries(SHADER_TUNING)) slots[spec.slot >> 2].setComponent(spec.slot % 4, values[k] ?? spec.neutral);
+}
+
+/** Each style's second colour (blocks.json color2; black where a style has none), indexed by style number: the uColor2 uniform's value. */
+const COLOR2_SLOTS = () => {
+  const out = Array.from({ length: STYLE_COUNT }, () => new THREE.Color(0, 0, 0));
+  for (const t of BLOCK_TYPES) if (t.color2) out[t.style].set(t.color2);
+  return out;
+};
+
 export function createBlockMaterials() {
   const uniforms = {
     uTime: { value: 0 },
@@ -243,7 +305,18 @@ export function createBlockMaterials() {
     uAO: { value: 1 }, // Options → Ambient Occlusion: 1 = on, 0 = off
     uSmoothRendering: { value: 0 }, // Options → Rendering: Smooth = 1: blocks flagged blockMerged are hidden here and drawn as cluster bodies
     uShowFog: { value: 1 }, // Options → Fog: 0 = Fog blocks aren't drawn (they're still there)
+    // each style's shader settings (blocks.json shader, SHADER_TUNING), a slot per style number
+    uTuneA: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) },
+    uTuneB: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) },
+    uTuneC: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) },
+    uTuneD: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) }, // (pattern stretch, turn: the vertex shader's; noise, noise scale)
+    uTuneE: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) }, // (noise type, colour, bump, edges)
+    uTuneF: { value: Array.from({ length: STYLE_COUNT }, () => new THREE.Vector4()) }, // (sway, its speed, its size, rustle)
+    // each style's second colour (blocks.json color2: Moss's soil, Buzzy's stripes, …), by style number (COLOR2)
+    uColor2: { value: COLOR2_SLOTS() },
   };
+  for (const t of BLOCK_TYPES) setStyleTuning(uniforms, t.style, shaderSettingsOf(t));
+  for (let i = 0; i < STYLE_COUNT; i++) if (!BLOCK_TYPES.some((t) => t.style === i)) setStyleTuning(uniforms, i, {}); // (plain: neutral)
   const options = { level: 'procedural' }; // Options → Materials (MATERIALS)
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
   // Water: alpha-blended, or refractive (physical transmission, like Crystal below) with
@@ -469,6 +542,10 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         uniform float uDitherIndex;
         uniform float uSmoothRendering;
         uniform float uShowFog;
+        uniform vec4 uTuneA[${STYLE_COUNT}]; // each style's shader settings (SHADER_TUNING: pattern scale, shift, roughness, metalness)
+        uniform vec4 uTuneD[${STYLE_COUNT}]; // …and its pattern stretch, turn (degrees)
+        uniform vec4 uTuneF[${STYLE_COUNT}]; // …and its sway (cm), speed, size
+        uniform float uTime;
         #ifdef MERGED_BODY
         attribute vec3 localPos;
         attribute float blockIndex;
@@ -521,7 +598,15 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         // where the 3D patterns are sampled (cm): the block's own position plus its texture
         // origin, so neighbouring blocks continue one pattern, and it stays glued to the block
         // while it slides
-        vNoisePos = blockPos + vTexOrigin;
+        vec4 tuneA = uTuneA[int(blockStyle.x + 0.5)];
+        vec4 tuneD = uTuneD[int(blockStyle.x + 0.5)];
+        vec3 np = blockPos + vTexOrigin;
+        {
+          // its pattern turn (round +y) and stretch (upright): as written at 0 and 1
+          float c = cos(radians(tuneD.y)), s = sin(radians(tuneD.y));
+          np = vec3(c * np.x - s * np.z, np.y / tuneD.x, s * np.x + c * np.z);
+        }
+        vNoisePos = np * tuneA.x + tuneA.y * vec3(1.0, 0.71, 0.43); // (its pattern scale and shift: as written at 1 and 0)
         #ifdef MERGED_BODY
         vLatPos = transformed; // (a body's vertices are in the build's space already)
         #else
@@ -547,6 +632,22 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
             if (((occ >> int(aoFaces[i] + 0.5)) & 1) == 1) n += 1.0;
           }
           vAO = total > 0.0 ? n / total : 0.0;
+        }
+        // its sway (shader settings: TUNE_F.x cm; 0: still): the surface moved about by slow
+        // waves through the build, by where each vertex is, so neighbours move together (no gaps);
+        // the pattern stays glued to the block (sampled where it was)
+        {
+          vec4 tuneF = uTuneF[int(blockStyle.x + 0.5)];
+          if (tuneF.x > 0.0) {
+            vec3 q = vLatPos * (0.35 / tuneF.z);
+            float t = uTime * tuneF.y;
+            vec3 sway = vec3(
+              sin(q.x * 1.3 + q.y * 0.4 + t * 1.1) * cos(q.z * 0.9 + t * 0.7),
+              0.5 * sin(q.y * 1.1 + q.x * 0.7 + t * 1.3),
+              cos(q.z * 1.2 + q.y * 0.5 + t * 0.9) * sin(q.x * 0.6 + t * 1.2)
+            ) + 0.35 * vec3(sin(q.y * 2.7 + t * 2.3), sin(q.z * 2.3 + t * 1.9), sin(q.x * 2.9 + t * 2.1)); // (a flutter on the swell)
+            transformed += tuneF.x * sway;
+          }
         }`
       )
       .replace(
@@ -602,6 +703,25 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         uniform float uTime;
         uniform float uAO;
         uniform float uSmoothRendering;
+        // its style's shader settings (blocks.json shader, SHADER_TUNING): pattern scale, shift, roughness,
+        // metalness (A); reflections, bumpiness, glow, opacity (B); index of refraction, pattern warp,
+        // contrast, fine detail (C)
+        uniform vec4 uTuneA[${STYLE_COUNT}];
+        uniform vec4 uTuneB[${STYLE_COUNT}];
+        uniform vec4 uTuneC[${STYLE_COUNT}];
+        // …and its noise layer: amount, scale (D.zw); type, colour, bump, edges (E)
+        uniform vec4 uTuneD[${STYLE_COUNT}];
+        uniform vec4 uTuneE[${STYLE_COUNT}];
+        #define TUNE_D uTuneD[int(vStyle + 0.5)]
+        #define TUNE_E uTuneE[int(vStyle + 0.5)]
+        uniform vec4 uTuneF[${STYLE_COUNT}]; // …and its motion: sway, speed, size, rustle
+        #define TUNE_F uTuneF[int(vStyle + 0.5)]
+        #define TUNE_A uTuneA[int(vStyle + 0.5)]
+        #define TUNE_B uTuneB[int(vStyle + 0.5)]
+        #define TUNE_C uTuneC[int(vStyle + 0.5)]
+        // a style's second colour (blocks.json color2), by its style number
+        uniform vec3 uColor2[${STYLE_COUNT}];
+        #define COLOR2 uColor2[int(vStyle + 0.5)]
         // the tint flag (vTint) without the facing packed above it (FACING_STEP), and the facing's
         // code (facingCode; -1: none) and direction (cm, unit length)
         #define TINT_FLAG int(mod(vTint + 0.5, ${FACING_STEP.toFixed(1)}))
@@ -619,6 +739,12 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         ${NOISE_GLSL}
         ${WATER_GLSL}
         ${BUMP_GLSL}
+        // the styles' finest noise times their shader settings' fine detail (TUNE_C.w; the shared
+        // noise functions above keep it whole)
+        #ifndef SIMPLE_MATERIALS
+        #undef FINE
+        #define FINE(x) ((x) * TUNE_C.w)
+        #endif
         // a buff's glow colour, by a creature's tint flag (TINT_BUFFS: 1 Rockbiter gold, 2 Fertile pink, …)
         const vec3 BUFF_GLOWS[${TINT_BUFFS.length}] = vec3[${TINT_BUFFS.length}](${TINT_BUFFS.map((k) => `vec3(${new THREE.Color(BUFF_TYPES[k].color).toArray().map((v) => v.toFixed(3)).join(', ')})`).join(', ')});
         // an Egg's spot colour, by its tint flag: the creature inside it (EGG_SPOT_TYPES)
@@ -659,7 +785,24 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        vec3 patternBase = diffuseColor.rgb; // (the block's own colour: pattern contrast scales away from it)
+        // its pattern warp (TUNE_C.y, cm): where the patterns are sampled, pushed about by a smooth
+        // 3D noise; every style below (and the bumps) reads the warped place
+        vec3 warpedNoisePos = vNoisePos;
+        #ifndef SOLID_MATERIALS
+        if (TUNE_C.y > 0.0) warpedNoisePos += TUNE_C.y * vec3(perlin3(vNoisePos * 0.6 + 1.3), perlin3(vNoisePos * 0.6 + 7.9), perlin3(vNoisePos * 0.6 + 13.1));
+        #endif
+        // its rustle (TUNE_F.w; 0: still): the pattern shifting about where it's sampled, as time goes on
+        if (TUNE_F.w > 0.0) {
+          float rt = uTime * TUNE_F.y;
+          warpedNoisePos += TUNE_F.w * 0.12 * vec3(
+            sin(rt * 3.1 + vNoisePos.y * 2.3 + vNoisePos.z * 1.1),
+            sin(rt * 2.6 + vNoisePos.x * 2.1 + vNoisePos.z * 0.7),
+            sin(rt * 3.4 + vNoisePos.x * 0.9 + vNoisePos.y * 2.5));
+        }
+        #define vNoisePos warpedNoisePos
         float surfaceRough = 0.0;
+        float noiseH = 0.0;       // the noise layer's height (0..1), for its bump
         float bumpH = 0.0;        // height (roughly 0..1 per few mm) for bump mapping
         float bumpStrength = 0.0; // 0 = no bump
         float isShell = 0.0;      // Crawly shell: its view-dependent colour is applied once the normal is known
@@ -775,7 +918,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 col = mix(base * vec3(0.35, 0.5, 0.7), base * vec3(1.15, 1.25, 1.1) + vec3(0.0, 0.03, 0.04), k);
           col += vec3(0.2, 0.3, 0.35) * smoothstep(0.7, 1.0, bumpH);
           diffuseColor.rgb = col;
-          diffuseColor.a = mix(0.4, 0.65, k);
+          diffuseColor.a = mix(${(WATER_OPACITY * 0.55).toFixed(3)}, ${(WATER_OPACITY * 1.15).toFixed(3)}, k); // (around blocks.json Water opacity: clearer in the troughs)
           surfaceRough = 0.08;
         }
         #else
@@ -862,7 +1005,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 green = base * (0.55 + 0.6 * dome) * (1.0 + 0.4 * fuzz);
           green *= (1.0 - 0.35 * pore) * (1.0 + 0.12 * speck) * (1.0 + 0.2 * rough);
           green *= mix(vec3(1.0), vec3(1.3, 1.1, 0.55), vor.y * 0.6); // some cushions yellower
-          vec3 soil = vec3(0.08, 0.035, 0.012) * (1.0 + 0.35 * perlin3(p * 18.0));
+          vec3 soil = COLOR2 * (1.0 + 0.35 * perlin3(p * 18.0));
           diffuseColor.rgb = max(mix(soil, green, moss), 0.0);
           // fine, fuzzy relief on the cushions (strands and grain), none in bare soil
           bumpH = (dome * 0.6 + rough * 0.45 + fuzz * 0.3 - pore * 0.3) * moss;
@@ -901,7 +1044,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float mottle = perlin3(vNoisePos * 1.6 + 1.7) * 0.6 + FINE(perlin3(vNoisePos * 4.3 + 4.2) * 0.4);
           vec3 red = base * (0.92 + 0.28 * mottle);
           red *= mix(1.0, 0.55, pit);                                   // shadowed pit around each seed
-          vec3 seedCol = mix(vec3(0.22, 0.46, 0.07), vec3(0.5, 0.66, 0.14), sh.z); // deep to yellowish green
+          vec3 seedCol = mix(COLOR2, COLOR2 * vec3(2.2727, 1.4348, 2.0), sh.z); // deep to yellowish green
           seedCol *= 0.85 + 0.3 * sh.x;
           diffuseColor.rgb = mix(red, seedCol, seed);
           // relief: seeds are little domes, pits dip around them
@@ -927,7 +1070,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float band = 0.5 + 0.5 * cos(along * 6.2831853 / 0.8 + vSeed * 3.0);
           float yellowAmt = smoothstep(0.22, 0.98, band);                                 // soft stripes, blending into the green (about as much green as yellow)
           vec3 green = diffuseColor.rgb;
-          vec3 yellow = vec3(0.95, 0.76, 0.16);
+          vec3 yellow = COLOR2;
           vec3 col = mix(green, yellow, yellowAmt);
           col = mix(col, mix(green, yellow, 0.5) * 0.95, 0.25 * (1.0 - abs(yellowAmt * 2.0 - 1.0))); // (a greenish-gold where they meet)
           col *= 0.68 + 0.42 * (0.5 + 0.5 * fibre) + 0.14 * tuft + 0.08 * clump;        // the fur's light and shade
@@ -1029,7 +1172,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 base = diffuseColor.rgb;
           vec3 col = base * (0.9 + 0.2 * marble) * mix(0.82, 1.08, band);
           col = mix(col, base * vec3(0.55, 0.2, 0.28), vein * 0.55);
-          col = mix(col, vec3(1.0, 0.86, 0.86), smoothstep(0.35, 0.7, marble) * 0.25);
+          col = mix(col, COLOR2, smoothstep(0.35, 0.7, marble) * 0.25);
           diffuseColor.rgb = col;
           crystalGlow = col * 0.12;
           surfaceRough = 0.22;
@@ -1062,7 +1205,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           col = mix(col, base * vec3(1.15, 1.25, 0.8) + vec3(0.04, 0.05, 0.0), h0 * 0.45); // paler centres
           // yellow splotches: broad noise patches with soft, blended edges (each scale keeps its shade)
           float splotch = smoothstep(0.08, 0.38, perlinFbm(vNoisePos * 0.9 + vec3(7.3, 1.9, 4.1)));
-          vec3 yellow = vec3(0.86, 0.74, 0.16) * (0.86 + 0.28 * s0.y) * mix(0.9, 1.1, h0);
+          vec3 yellow = COLOR2 * (0.86 + 0.28 * s0.y) * mix(0.9, 1.1, h0);
           col = mix(col, yellow, splotch * 0.85);
           col = mix(col, base * vec3(0.18, 0.3, 0.2), gap * 0.8);                            // dark seams
           float sheen = 0.5 + 0.5 * sin(dot(vNoisePos, vec3(2.1, 3.3, 1.7)) + s0.y * 6.2831);
@@ -1078,7 +1221,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float spot = smoothstep(0.1, 0.17, blot);
           float freckle = FINE(smoothstep(0.55, 0.68, perlin3(p * 9.0 + 2.3)));
           int si = TINT_FLAG;
-          vec3 spotCol = si > 0 && si <= ${EGG_SPOT_TYPES.length} ? EGG_SPOTS[si - 1] : vec3(0.42, 0.32, 0.22);
+          vec3 spotCol = si > 0 && si <= ${EGG_SPOT_TYPES.length} ? EGG_SPOTS[si - 1] : COLOR2;
           vec3 shellCol = diffuseColor.rgb * (0.94 + 0.06 * perlin3(p * 2.7 + 5.1));
           diffuseColor.rgb = mix(shellCol, spotCol, max(spot, freckle * 0.55));
           crystalGlow = shellCol * 0.18 * (1.0 - max(spot, freckle * 0.55)); // (a chalky white that stays white in dim light)
@@ -1090,24 +1233,20 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           noOutline = ROUND_LOOK;
         } else if (abs(vStyle - ${BLOCK_STYLE.leaves.toFixed(1)}) < 0.5) {
           // Leaves: a mass of overlapping leaves. Each warped Voronoi cell is a leaf, lighter
-          // toward its middle, its own shade of light green (some yellower), with fine veins
-          // running its own way, dark shadowed gaps between the leaves, and a waxy sheen
+          // toward its middle, its own shade of light green (some yellower), dark shadowed gaps
+          // between the leaves, and a waxy sheen
           vec3 p = vNoisePos;
           vec3 warp = vec3(perlin3(p * 2.5 + 3.1), perlin3(p * 2.5 + 8.7), perlin3(p * 2.5 + 15.2));
           vec2 vor = voronoi3(p * 3.4 + warp * 0.35);
           float leaf = smoothstep(0.0, 0.32, vor.x);                    // its middle raised
           float gap = 1.0 - smoothstep(0.0, 0.06, vor.x);               // shadow between leaves
-          float ang = vor.y * 6.2831853;
-          vec3 dir = normalize(vec3(cos(ang), sin(ang * 1.7) * 0.6, sin(ang)));
-          float vein = FINE(1.0 - smoothstep(0.0, 0.18, abs(sin(dot(p, dir) * 38.0))));
           float speck = FINE(perlin3(p * 40.0 + 5.3));
           vec3 base = diffuseColor.rgb;
           vec3 col = base * (0.62 + 0.5 * leaf) * mix(vec3(1.0), vec3(1.15, 1.12, 0.7), vor.y * 0.7);
           col *= 1.0 + 0.08 * speck;
-          col = mix(col, col * vec3(1.18, 1.15, 0.85), 0.5 * vein * leaf);   // paler veins
-          col = mix(col, vec3(0.03, 0.08, 0.02), 0.85 * gap);
+          col = mix(col, COLOR2, 0.85 * gap);
           diffuseColor.rgb = max(col, 0.0);
-          bumpH = leaf * 0.7 + vein * 0.12 + speck * 0.08;
+          bumpH = leaf * 0.7 + speck * 0.08;
           bumpStrength = 0.07;
           surfaceRough = 0.62;
           specDim = 0.7; // waxy
@@ -1133,7 +1272,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 base = diffuseColor.rgb;
           vec3 col;
           if (isSlop > 0.5) {
-            vec3 brown = vec3(0.30, 0.20, 0.11);
+            vec3 brown = COLOR2;
             vec3 gray = vec3(0.36, 0.36, 0.33);
             float tb = smoothstep(-0.25, 0.25, mottle + 0.3 * (vor.y - 0.5));
             float tg = smoothstep(0.15, 0.55, perlinFbm(p * 2.6 + 9.4));
@@ -1145,8 +1284,8 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
             col = mix(deep, base * 1.15, smoothstep(-0.3, 0.35, mottle + 0.4 * (vor.y - 0.5)));
             // pink marbling: thin, wandering veins where a warped noise crosses zero
             float vein = 1.0 - smoothstep(0.0, 0.09, abs(perlin3(p * 2.6 + warp * 1.4 + 6.2)));
-            col = mix(col, vec3(0.93, 0.52, 0.6), vein * 0.75);
-            col = mix(col, vec3(0.9, 0.45, 0.52), smoothstep(0.7, 1.0, lump) * 0.3); // pinker on the lump tops
+            col = mix(col, COLOR2, vein * 0.75);
+            col = mix(col, COLOR2 * vec3(0.9677, 0.8654, 0.8667), smoothstep(0.7, 1.0, lump) * 0.3); // pinker on the lump tops
             // whitish chunks: some of the small lumps, picked by their cell value, pale and creamy
             chunk = smoothstep(0.8, 0.86, vor2.y) * smoothstep(0.02, 0.12, vor2.x);
             col = mix(col, vec3(0.9, 0.85, 0.78) * (0.85 + 0.25 * vor2.x), chunk);
@@ -1167,7 +1306,23 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         #endif
         if (vSmooth > 0.5) noOutline = 1.0; // smooth-shaded blocks: a rounded look, no dark corners
         // (rounded clouds skip it too: dark corners make them look like tiles)
-        diffuseColor.rgb *= 1.0 - uAO * ${AO_STRENGTH.toFixed(3)} * vAO * (1.0 - noOutline); // corners hemmed in by neighbours go darker`
+        #ifndef SOLID_MATERIALS
+        diffuseColor.rgb = max(mix(patternBase, diffuseColor.rgb, TUNE_C.z), 0.0); // its pattern contrast (as the style drew it at 1)
+        // the noise layer (shader settings noise…; TUNE_D.z 0: none), over whatever the style drew
+        if (TUNE_D.z > 0.0) {
+          vec3 np = vNoisePos * TUNE_D.w;
+          float nType = TUNE_E.x;
+          float n = nType < 0.5 ? smoothstep(-0.22, 0.22, perlinFbm(np * 1.2))     // Blotches
+                  : nType < 1.5 ? voronoi3(np * 1.5).y                              // Cells
+                  : smoothstep(0.66, 0.74, perlin3(np * 4.0) * 0.5 + 0.5);    // Speckles
+          n = clamp(mix(n, smoothstep(0.42, 0.58, n), TUNE_E.w), 0.0, 1.0); // its edges, soft to hard
+          vec3 own = diffuseColor.rgb * (0.4 + 1.2 * n);                      // the colour, darker and lighter
+          vec3 second = mix(diffuseColor.rgb, dot(COLOR2, COLOR2) > 0.0 ? COLOR2 : diffuseColor.rgb * 0.45, n);
+          diffuseColor.rgb = max(mix(diffuseColor.rgb, mix(own, second, TUNE_E.y), TUNE_D.z), 0.0);
+          noiseH = n * TUNE_D.z;
+        }
+        #endif
+        diffuseColor.rgb *=1.0 - uAO * ${AO_STRENGTH.toFixed(3)} * vAO * (1.0 - noOutline); // corners hemmed in by neighbours go darker`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -1188,7 +1343,11 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           // Evaluated for every style (bumpStrength 0 = unchanged) to keep derivatives uniform.
           float cmToView = (length(dFdx(vViewPosition)) + length(dFdy(vViewPosition)))
                          / max(length(dFdx(vNoisePos)) + length(dFdy(vNoisePos)), 1e-6);
-          normal = heightBump(-vViewPosition, normal, bumpH, bumpStrength * cmToView);
+          if (TUNE_E.z > 0.0) { // the noise layer's relief, on top of the style's own
+            bumpH = bumpH * bumpStrength + noiseH * TUNE_E.z * 0.05;
+            bumpStrength = 1.0;
+          }
+          normal = heightBump(-vViewPosition, normal, bumpH, bumpStrength * TUNE_B.y * cmToView);
         }
         #endif
         // Crystal facets: tilt the normal directly (block-local tilt -> view space)
@@ -1237,9 +1396,16 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         {
           // Fresnel: grazing angles reflect more and look less see-through (not for clouds)
           float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.9), fres * (1.0 - isCloud)); // never less opaque at the rim
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, ${Math.min(0.9, WATER_OPACITY + 0.35).toFixed(3)}), fres * (1.0 - isCloud)); // never less opaque at the rim (Water: its opacity + 0.35)
         }
+        diffuseColor.a = clamp(diffuseColor.a * TUNE_B.w, 0.0, 1.0); // its shader settings' opacity (as the style drew it at 1)
         #endif`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `roughnessFactor = clamp(roughnessFactor * TUNE_A.z, 0.03, 1.0); // (its shader settings: as the style set it at 1 and 0)
+        metalnessFactor = clamp(metalnessFactor + TUNE_A.w, 0.0, 1.0);
+        ${THREE.ShaderChunk.lights_physical_fragment.replace('material.ior = ior;', 'material.ior = TUNE_C.x; // (its shader settings\' index of refraction: the material\'s own unless set)')}`
       )
       .replace(
         '#include <aomap_fragment>',
@@ -1249,8 +1415,8 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           reflectedLight.directSpecular = vec3(0.0);
           reflectedLight.indirectSpecular = vec3(0.0);
         }
-        reflectedLight.directSpecular *= specDim; // matte styles (Moss) dim their highlights…
-        reflectedLight.indirectSpecular *= specDim; // …and reflections`
+        reflectedLight.directSpecular *= specDim * TUNE_B.x; // matte styles (Moss) dim their highlights…
+        reflectedLight.indirectSpecular *= specDim * TUNE_B.x; // …and reflections (TUNE_B.x: its shader settings' reflections)`
       )
       .replace(
         '#include <transmission_fragment>',
@@ -1259,18 +1425,27 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
         // grazing angles; a cloud: its thin parts)
         translucentPass && !crystalPass
           ? THREE.ShaderChunk.transmission_fragment.replace(
+            // what shows through Water is tinted by a pale version of its colour, not the colour
+            // itself (three multiplies it by the surface colour: a deep blue let almost nothing
+            // through, however clear: WATER_TINT)
+            'material.diffuseContribution, material.specularColorBlended',
+            cloudPass ? 'material.diffuseContribution, material.specularColorBlended' : `mix(material.diffuseContribution, vec3(1.0), ${(1 - WATER_TINT).toFixed(3)}), material.specularColorBlended`,
+          ).replace(
             'material.transmission = transmission;',
             // (a cloud lets through more than its blended look would: blurred, a little is lost)
             cloudPass ? `material.transmission = transmission * clamp((1.0 - diffuseColor.a) * ${CLOUD_SCATTER_GAIN.toFixed(2)}, 0.0, 0.85);
           material.roughness = ${CLOUD_BLUR_ROUGHNESS.toFixed(3)}; // (how blurred: the cloud's own surface roughness, for its shading, is far rougher)`
               : 'material.transmission = transmission * clamp(1.0 - diffuseColor.a, 0.0, 1.0);',
           )
-          : '#include <transmission_fragment>',
+          : crystalPass
+            // refracting Crystal: how much light passes through, by its shader settings' opacity (1: as set; 2: none)
+            ? THREE.ShaderChunk.transmission_fragment.replace('material.transmission = transmission;', 'material.transmission = clamp(transmission * (2.0 - TUNE_B.w), 0.0, 1.0);')
+            : '#include <transmission_fragment>',
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += crystalGlow; // Crystal's inner glow (zero for everything else)`
+        totalEmissiveRadiance += crystalGlow * TUNE_B.z; // Crystal's inner glow (zero for everything else; TUNE_B.z: its shader settings' glow)`
       );
   };
   mat.customProgramCacheKey = () =>

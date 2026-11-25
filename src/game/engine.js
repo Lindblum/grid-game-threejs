@@ -6,32 +6,36 @@ import { HeldBodies } from './heldBodies.js';
 import { ControllerGuide } from './controllerGuide.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { STEP_FRACTION, World, arcPoint, excretedType, isSaveData, parseTemplate } from './world.js';
-import { treeQuench, stepFlight, canStand, pathToward, mateChoices, startMate, stepEggs, stepSquirmies, stepSight, stepNimbus, stepSoloCreatures, stepDirt, stepGroups, stepRain, stepWater, stepSink, stepFog, stepNimbusDrift, stepWood, creatureEat, creatureEatNearby, edibleNeighbors, excretableCells, nextSteppedCell, steppableCells } from './sim.js';
+import { treeQuench, stepFlight, canStand, pathToward, mateChoices, startMate, stepEggs, stepSquirmies, stepSight, stepNimbus, stepSoloCreatures, stepDirt, stepGroups, stepRain, stepWater, stepMush, stepSink, stepFog, stepNimbusDrift, stepWood, creatureEat, creatureEatNearby, edibleNeighbors, excretableCells, nextSteppedCell, steppableCells } from './sim.js';
 import { BLOCK, BLOCK_COLORS, TOOL, TOOLS, isCreature } from './tools.js';
 import { debugSections } from './debugSections.js';
-import { MAX_QUENCH, MAX_SATE, needsOf, needsOfType, stepNeeds } from './needs.js';
+import { GRAPH_VIEW, PopulationHistory, loadGraphView, saveGraphView } from './popGraph.js';
+import { EVENT_REACTIONS, fillTemplate } from './events.js';
+import { MAX_BREATH, MAX_QUENCH, MAX_SATE, canBreathe, needsOf, needsOfType, stepNeeds } from './needs.js';
 import { PainPulses } from './painPulses.js';
 import { HealthBars } from './healthBars.js';
 import { BEHAVIOR, BUFF_TYPES, blockProps, canEat, canFly, canWalkOn, describeBuff, isSingleCreature, isChainCreature, isTranslucent } from './blocks.js';
 import { SELECT_GREEN } from './icons.js';
-import { GRID, NEIGHBOR_DIRS, cmDist2, faceFromNormal, fromCm, gridMode, isValidCell, onGridChange, toCm } from './lattice.js';
+import { GRID, NEIGHBOR_DIRS, cellKey, cmDist2, faceFromNormal, fromCm, gridMode, isValidCell, onGridChange, toCm } from './lattice.js';
 import { GRIDS } from './grids.js';
 import { EDGE_SHADE, MATERIALS, cellFaces, createBlockGeometry } from './geometry.js';
 import { ENERGY_BLUE, createTouchBallMaterial, touchBallTime } from './touchBall.js';
 import {
   playPlace, playDelete, playTick, playResume, playPause, playLoad, playSave, playError, unlockAudio, setSoundVolume,
-  playReady, playGo, playBerryGrow, playSfx, playWait, playAssign, playCreatureDone, playCreatureTrapped, playCreatureDeath,
+  playReady, playGo, playSfx, playWait, playAssign, playCreatureDone, playCreatureDeath,
   setListener, beginTurnSounds, endTurnSounds, setMusicLevel, MUSIC_LEVEL,
 } from './audio.js';
 import { RightHudPanel, MenuPanel, DebugPanel, ViewPanel } from './xrPanels.js';
 import { debugModel, DOCK_TUNE } from './debugModel.js';
-import { menuModel, displayName, PAGE_SIZE, SPEED, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
+import { menuModel, displayName, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
 import { loadOptionsCookie, saveOptionsCookie } from './optionsCookie.js';
 import { listSaves, readSave, writeSave, normalizeSaveName, timestampName } from './saves.js';
 
+/** Paused, frames keep being drawn for this many after anything changes (Engine.wake), then stop until the next change. */
+const WAKE_FRAMES = 30;
 const CM = 0.01; // world units are metres; lattice units are cm
 const FPS_WINDOW_MS = 500; // Debug → Performance: FPS is averaged over this long
 const COUNTDOWN_SECONDS = 3; // the page, New and Load all start with a T -3 … 0 countdown before play
@@ -130,6 +134,8 @@ const TARGET_LINES_MAX = 512; // (segments: each selected creature's path to the
 const SEE_THROUGH_REACH_CM = 0.45;
 /** How far (px) the pointer may move between a left press and its release for it to be a click (the tool) rather than a drag (the camera). */
 const CLICK_MAX_MOVE_PX = 6;
+/** Delete tool: held this long (ms; mouse button, XR trigger, gamepad A), it takes the whole cluster (_updateDeleteHold). */
+const DELETE_HOLD_MS = 450;
 const STEER_SCREEN_COS = 0.35;
 /**
  * XR panels (Options, Debug, the Control menu; see _layoutPanels): docked on a controller, they
@@ -296,6 +302,7 @@ export class Engine {
       showHealth: false, // Options → Display → Show Health: HP, Sate and Quench bars above every critter (healthBars.js)
       fog: true, // Options → Fog: Fog blocks are drawn (off: hidden, and the pointer passes through them)
       debugMode: false, // Options → Debug: debug panel (HUD / XR tablet)
+      brightness: BRIGHTNESS.default, // Options → Display → Brightness: a multiplier on the scene's lights (setBrightness)
       xrResolution: XR_RESOLUTION.default, // Options → Display → XR Resolution: the headset's framebuffer scale (setXRResolution)
       xrResolutionActive: null, // the XR session's own (fixed when it starts), while in one
       vsync: true, // Options → Display → VSync: frames paced by the display (off: as fast as they can be drawn; see _applyVSync)
@@ -307,6 +314,7 @@ export class Engine {
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's depth, × the camera's distance to its target (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
       textSize: TEXT_SIZE.default, // Options → Accessibility → Text Size: the page UI's text, a multiplier
+      graphView: loadGraphView(), // Debug → Graphs: its zoom (popGraph.js GRAPH_VIEW)
       dockTune: loadDockTune(), // Debug → Docking: where XR panels dock on a controller (see DOCK_TUNE)
       controllerGuide: false, // Options → Accessibility → XR Control Guides: XR labels beside the controllers' buttons (_guideTexts)
       directionGuides: true, // Options → Accessibility → Direction Guides (or G): Creature controls' step lines and dots, and aimed Eat / Excrete's
@@ -402,7 +410,7 @@ export class Engine {
     const loop = (this._freeLoop = new MessageChannel());
     loop.port1.onmessage = () => {
       if (this._freeLoop !== loop) return;
-      if (document.hidden) return void requestAnimationFrame(() => loop.port2.postMessage(0)); // (rests while hidden)
+      if (document.hidden || this._idle) return void requestAnimationFrame(() => { this._tick(performance.now()); loop.port2.postMessage(0); }); // (rests while hidden, or paused with nothing to draw: _tick)
       this._tick(performance.now());
       loop.port2.postMessage(0);
     };
@@ -418,6 +426,7 @@ export class Engine {
   setState(patch) {
     const wasOpen = this.state.paused;
     this.state = { ...this.state, ...patch };
+    this.wake(); // (a setting may change the picture)
     if (wasOpen && !this.state.paused) this._saveOptions(); // closed Options (gear, Esc, …)
     // the music plays while the game is running, at a quarter of its volume in the pause menu
     // (fades in / out / down / up as that changes)
@@ -427,7 +436,7 @@ export class Engine {
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert'];
+  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert'];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -486,6 +495,7 @@ export class Engine {
     for (const k of ['rain', 'creative', 'debugMode', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert']) if (bool(k)) this.setState({ [k]: saved[k] });
     if (typeof saved.textSize === 'number') this.setTextSize(saved.textSize);
     if (typeof saved.xrResolution === 'number') this.setXRResolution(saved.xrResolution);
+    if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
     if (typeof saved.cameraSpeed === 'number') this.setCameraSpeed(saved.cameraSpeed);
     if (typeof saved.vibration === 'number') this.setVibration(saved.vibration);
     if (typeof saved.stereoDepth === 'number') this._setStepped('stereoDepth', saved.stereoDepth, STEREO_DEPTH);
@@ -506,6 +516,24 @@ export class Engine {
    * Water, trees drinking): they happen all the time, and a tree's or the soil's cluster is
    * big to measure.
    */
+  /**
+   * A world event's reaction from events.json (EVENT_REACTIONS): its sound, pulse and log line.
+   * `data`: what the event sent.
+   */
+  _react(reaction, data) {
+    const path = (p) => (p ? p.split('.').reduce((o, k) => o?.[k], data) : data);
+    const fill = (text) => fillTemplate(text, path, reaction.words);
+    const where = path(reaction.at);
+    if (!where) return;
+    if (reaction.pulse && !(reaction.pulseBelow != null && !(data.level < reaction.pulseBelow))) this.painPulses.spawn(this.world, where, fill(reaction.pulse), this.world.time);
+    const sound = typeof reaction.sound === 'object' ? reaction.sound[path(reaction.sound.by)] : reaction.sound && fill(reaction.sound);
+    if (sound) playSfx(sound, reaction.soundGap ?? 90, this._soundAt(where));
+    if (reaction.log) {
+      const who = path(reaction.log.who ?? reaction.at);
+      if (who) this._logEvent(reaction.log.kind, who, fill(reaction.log.text));
+    }
+  }
+
   _logEvent(kind, block, detail) {
     if (!isCreature(block.type)) return;
     const inWorld = this.world.get(block.x, block.y, block.z) === block;
@@ -558,12 +586,15 @@ export class Engine {
     controls.minDistance = 0.04;
     controls.maxDistance = 4;
     controls.update();
+    controls.addEventListener('change', () => this.wake()); // (still easing after a drag)
     this.controls = controls;
 
-    scene.add(new THREE.HemisphereLight(0xffff80, 0x404080, 0.25));
+    const hemi = new THREE.HemisphereLight(0xffff80, 0x404080, 0.25);
+    scene.add(hemi);
     const fill = new THREE.DirectionalLight(0xffff80, 1);
     fill.position.set(-1, -0.4, -0.6);
     scene.add(fill);
+    this._lights = [[hemi, hemi.intensity], [fill, fill.intensity]]; // (with their intensities as made: Options → Display → Brightness scales them)
 
     // All lattice content lives in worldRoot (units: cm).
     const root = new THREE.Group();
@@ -574,63 +605,28 @@ export class Engine {
     this.world = new World(root);
     this.painPulses = new PainPulses(root); // (needs.js: hunger / thirst pangs, hurt)
     this.healthBars = new HealthBars(root); // (Options → Display → Show Health)
-    // sounds for things the simulation does on its own, each from where it happens
+    this.popHistory = new PopulationHistory(); // Debug → Graphs: block counts, turn by turn (popGraph.js)
+    // what the simulation's events look and sound like, and what they log: src/data/events.json
+    // (sounds, pulses and log lines, each from where it happens: _react)
     const at = (cell) => this._soundAt(cell);
-    this.world.on('berryGrow', (berry) => playBerryGrow(at(berry)));
+    for (const [name, reaction] of Object.entries(EVENT_REACTIONS)) this.world.on(name, (data) => this._react(reaction, data));
+    // …and what's left in code: housekeeping, and reactions that need more than a table row
     this.world.on('creatureArrived', (creature) => (this._arrivals ??= []).push(creature)); // (its sound once it stops: _soundArrivals)
-    this.world.on('creatureTrapped', (creature) => playCreatureTrapped(at(creature)));
-    this.world.on('creatureBlocked', (creature) => playSfx('bump', 150, at(creature))); // steered where it can't go
-    this.world.on('creatureFertile', (creature) => playSfx('fertile', 0, at(creature))); // a Berry: Fertile
-    this.world.on('creatureMating', (creature) => playSfx('mate', 0, at(creature))); // (each mating turn)
-    this.world.on('eggMade', (creature) => this._logEvent('egg', creature, 'carries an Egg'));
-    this.world.on('eggHatched', (egg) => playSfx('hatch', 0, at(egg)));
-    this.world.on('creatureBorn', (creature) => playSfx('birth', 0, at(creature)));
-    this.world.on('creatureTurned', (creature) => playSfx('buzz', 150, at(creature)));
-    // a creature moving under its own power: a Crawly skitters, a Buzzy buzzes, a Squirmy slithers
-    const MOVE_SOUNDS = { [BLOCK.CRAWLY]: 'skitter', [BLOCK.BUZZY]: 'buzz', [BLOCK.GLOWY]: 'buzz', [BLOCK.SQUIRMY]: 'slither', [BLOCK.SLITHER]: 'slither' };
-    this.world.on('creatureMoved', (creature) => playSfx(MOVE_SOUNDS[creature.type], 150, at(creature)));
-    this.world.on('blockConsumed', ({ sound, block }) => {
-      playSfx(sound, 90, at(block));
+    this.world.on('blockConsumed', ({ block }) => {
       // a creature eaten whole dies: a one-block creature (a Buzzy's head; not a body segment
       // bitten off), or a chain creature's last segment
       const dies = isSingleCreature(block.type) ? !block.segmentOf
         : isChainCreature(block.type) && (this.world.squirmyOf.get(block)?.segments.length ?? 1) <= 1;
       if (dies) playCreatureDeath(at(block));
     });
-    this.world.on('blockExcreted', ({ sound, block }) => playSfx(sound, 90, at(block)));
-    // needs (needs.js): a pang (orange: hunger, yellow: thirst) grumbles; hurt (red) crunches
-    this.world.on('creaturePang', ({ block, kind }) => {
-      this.painPulses.spawn(this.world, block, kind, this.world.time);
-      playSfx(kind === 'thirst' ? 'pangThirst' : 'pangHunger', 120, at(block));
-    });
-    this.world.on('treePang', ({ block }) => this.painPulses.spawn(this.world, block, 'thirst', this.world.time)); // (a tree's thirst: sim.js treePang)
-    this.world.on('treeWither', ({ block, was }) => this._logEvent('wither', block, `${blockProps(was).name} withered to Slop (its tree is out of Quench)`));
-    this.world.on('creatureHurt', ({ block, by, cause }) => {
-      this.painPulses.spawn(this.world, block, 'hurt', this.world.time);
-      playSfx('hurt', 80, at(block));
-      this._logEvent('hurt', block, `${cause === 'bite' ? `bitten by ${blockProps(by.type).name}` : cause === 'thirst' ? 'thirsting' : 'starving'}: ${block.hp} HP left`);
-    });
-    this.world.on('inventoryMoved', ({ blocks }) => playSfx('churn', 90, at(blocks[0])));
-    // event log (console, so it also shows in the debug panel): consume, excrete, buffs, behavior
-    const nameOf = (type) => blockProps(type).name;
-    this.world.on('blockConsumed', ({ by, block }) => this._logEvent('consume', by, `ate ${nameOf(block.type)}`));
-    this.world.on('blockExcreted', ({ by, block }) => this._logEvent('excrete', by, `excreted ${nameOf(block.type)}`));
-    this.world.on('buffAdded', ({ block, buff, refreshed }) => this._logEvent('buff', block, `${refreshed ? 'refreshed' : 'gained'} ${describeBuff(buff)}`));
-    this.world.on('buffChargeUsed', ({ block, type, charges }) =>
-      this._logEvent('buff', block, `used a ${BUFF_TYPES[type]?.name ?? type} charge (${charges} left)`));
-    this.world.on('buffExpired', ({ block, type }) => this._logEvent('buff', block, `${BUFF_TYPES[type]?.name ?? type} wore off`));
-    this.world.on('behaviorChanged', ({ block, from, to }) => this._logEvent('behavior', block, `${from} → ${to}`));
-    this.world.on('blockBlown', ({ sound, block }) => playSfx(sound, 250, at(block))); // many clouds at once: one breeze
     this.world.on('blockVanished', () => this._syncCount());
-    this.world.on('creatureFreed', (creature) => playCreatureDone(at(creature))); // same "made it" sound as arriving
-    this.world.on('creatureDied', (died) => {
-      playCreatureDeath(at(died));
-      this._syncCount(); // its block is gone
-    });
+    this.world.on('creatureDied', () => this._syncCount()); // its block is gone
 
     // Revolving light: 1 m above the origin, 1 m radius, clockwise seen from above, 1 min per turn.
     // It lives in worldRoot (cm units), so it follows the build when it is moved in XR.
     this.orbitLight = new THREE.PointLight(0xfff4e0, 2.6, 0, 0); // decay 0: no distance falloff
+    this._lights.push([this.orbitLight, this.orbitLight.intensity]);
+    this._applyBrightness();
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(4.8, 48, 32), // (the sun: golden, its light still the warm white above)
       this.world.materials.sun // (its shader follows Options → Materials: geometry.js createSunMaterial)
@@ -852,6 +848,7 @@ export class Engine {
       ctrl.addEventListener('selectend', () => {
         const hand = this._handOf(slot);
         if (hand) this._releaseUi(hand);
+        if (hand === 'right' && this._deleteHold?.source === 'xr' && !this._endDeleteHold('xr')) this.useTool(); // (Delete: on letting go)
       });
       // Grips: a grip touching or pointing at a panel takes the panel, and a double tap docks
       // or undocks panels (see _gripPanelStart); one touching or pointing at a creature picks
@@ -900,12 +897,16 @@ export class Engine {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.controls?.handleResize(); // trackball maths use the canvas size
+      this.wake();
     };
+    // paused, the picture is drawn only when something changes it (_tick): the camera turning or zooming too
+    for (const type of ['pointerdown', 'pointermove', 'wheel']) el.addEventListener(type, () => this.wake(), { passive: true });
     this._ro = new ResizeObserver(this._onResize);
     this._ro.observe(this.container);
     this._onResize();
 
     this._onPointerMove = (e) => {
+      if (this._press && this._deleteHold?.source === 'mouse' && Math.hypot(e.clientX - this._press.x, e.clientY - this._press.y) > CLICK_MAX_MOVE_PX) this._cancelDeleteHold(); // (a drag: it orbits)
       const rect = el.getBoundingClientRect();
       this.mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       if (this.state.gamepadAim || this.state.menuFocus) this.setState({ gamepadAim: false, menuFocus: null });
@@ -923,6 +924,10 @@ export class Engine {
       // left drag orbits the camera (like right drag); a left click, released where it was
       // pressed, uses the tool (_onPointerUp)
       this._press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      if (this.state.screen === 'playing' && !this.state.paused && !this.state.inXR) {
+        this._updateTarget();
+        this._startDeleteHold('mouse'); // (Delete held: the whole cluster; see _updateDeleteHold)
+      }
     };
     this._onPointerUp = (e) => {
       if (e.button === 2) {
@@ -934,13 +939,13 @@ export class Engine {
       }
       const press = this._press;
       this._press = null;
-      if (e.button !== 0 || !press || press.id !== e.pointerId) return;
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_MAX_MOVE_PX) return; // a drag: it moved the camera
+      if (e.button !== 0 || !press || press.id !== e.pointerId) return this._cancelDeleteHold();
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_MAX_MOVE_PX) return this._cancelDeleteHold(); // a drag: it moved the camera
       if (this.state.screen === 'playing' && !this.state.paused && !this.state.inXR) {
         this._onPointerMove(e);
         this._updateTarget();
-        this.useTool();
-      }
+        if (!this._endDeleteHold('mouse')) this.useTool();
+      } else this._cancelDeleteHold();
     };
     this._onDoubleClick = (e) => {
       if (e.button !== 0 || this.state.screen !== 'playing' || this.state.paused || this.state.inXR) return;
@@ -1340,6 +1345,7 @@ export class Engine {
       rows.push(['HP', `${n.hp} / ${t.hp}`]);
       rows.push(['Sate', `${Math.round(n.sate)} / ${MAX_SATE}${head.hungerIn != null ? ` (pang in ${head.hungerIn})` : ''}`]);
       rows.push(['Quench', `${Math.round(n.quench)} / ${MAX_QUENCH}${head.thirstIn != null ? ` (pang in ${head.thirstIn})` : ''}`]);
+      rows.push(['Breath', `${Math.round(n.breath)} / ${MAX_BREATH}${canBreathe(this.world, this.world.clusterOf(b)) ? '' : ' (walled in: losing it)'}`]);
     }
     if (b.type === BLOCK.WOOD) {
       // a tree's thirst (sim.js treePang): this block's Quench, and its tree's on average
@@ -2514,6 +2520,7 @@ export class Engine {
     if (id === 'speed') this.setSpeed(value);
     if (id === 'textSize') this.setTextSize(value);
     if (id === 'xrResolution') this.setXRResolution(value);
+    if (id === 'brightness') this.setBrightness(value);
     if (id === 'cameraSpeed') this.setCameraSpeed(value);
     if (id === 'vibration') this.setVibration(value);
     if (id === 'stereoDepth') this._setStepped('stereoDepth', value, STEREO_DEPTH);
@@ -2521,6 +2528,7 @@ export class Engine {
     if (id === 'music') this.setMusicVolume(value);
     if (id === 'sound') this.setSoundVolume(value);
     if (id.startsWith('dock:')) this.setDockTune(id.slice(5), value);
+    if (id.startsWith('graph:')) this.setGraphView(id.slice(6), value);
   }
 
   /** Debug → Docking: sets one of where XR panels dock (`key` of DOCK_TUNE), snapped to its slider's steps; remembered in this browser. */
@@ -2531,6 +2539,18 @@ export class Engine {
     const v = +(Math.round(THREE.MathUtils.clamp(Number.isFinite(n) ? n : spec.default, spec.min, spec.max) / spec.step) * spec.step).toFixed(4);
     if (v === this.state.dockTune[key]) return;
     this._saveDockTune({ ...this.state.dockTune, [key]: v });
+  }
+
+  /** Debug → Graphs: sets one of its zoom sliders (`key` of GRAPH_VIEW), snapped to its steps; remembered in this browser. */
+  setGraphView(key, value) {
+    const spec = GRAPH_VIEW[key];
+    if (!spec) return;
+    const n = Number(value);
+    const v = +(Math.round(THREE.MathUtils.clamp(Number.isFinite(n) ? n : spec.default, spec.min, spec.max) / spec.step) * spec.step).toFixed(4);
+    if (v === this.state.graphView[key]) return;
+    const view = { ...this.state.graphView, [key]: v };
+    saveGraphView(view);
+    this.setState({ graphView: view });
   }
 
   /** Debug → Docking → Reset: back to where the panels dock as shipped. */
@@ -2613,6 +2633,16 @@ export class Engine {
     this._applyXRViewportScale();
   }
 
+  /** Options → Display → Brightness: scales the scene's lights (as made × it), snapped to the slider's steps. */
+  setBrightness(multiplier) {
+    this._setStepped('brightness', multiplier, BRIGHTNESS);
+    this._applyBrightness();
+  }
+
+  _applyBrightness() {
+    for (const [light, base] of this._lights ?? []) light.intensity = base * this.state.brightness;
+  }
+
   /** The share of the session's framebuffer XR Resolution asks for now (xrViewportScale); 1 outside XR. */
   _applyXRViewportScale() {
     const active = this.state.xrResolutionActive;
@@ -2687,6 +2717,7 @@ export class Engine {
     timed('buffs', () => w.tickBuffs()); // buffs count down a turn (and wear off)
     const moved = timed('groups', () => stepGroups(w)); // detached groups fall toward the origin first…
     timed('water', () => { for (const m of stepWater(w, moved)) moved.add(m); }); // …then Water flows…
+    timed('mush', () => { for (const m of stepMush(w, moved)) moved.add(m); }); // …Glop, Slop and Plop now and then ooze down like it…
     timed('sink', () => { for (const m of stepSink(w, moved)) moved.add(m); }); // …sinkable creatures (Crawlies) sink through Water…
     timed('fog', () => { for (const m of stepFog(w, moved)) moved.add(m); }); // …Fog clusters settle down, whole…
     timed('nimbusDrift', () => { for (const m of stepNimbusDrift(w, moved)) moved.add(m); }); // …Nimbus clouds drift west…
@@ -2703,6 +2734,7 @@ export class Engine {
     if (this.state.rain) timed('rain', () => stepRain(w, turn)); // …a raindrop appears far out now and then (Options → Rain)…
     timed('nimbus', () => stepNimbus(w, turn)); // …and every 3rd turn each Nimbus may rain one Water below it
     timed('count', () => this._syncCount()); // rain, Nimbus and growth add blocks: keep the HUD's count (and diameter) current
+    this.popHistory.record(turn, w); // (Debug → Graphs)
     if (this.targetHL.visible) this._pulseTarget(); // Select tool: a turn tick on the pointed-at target…
     this._pulseGuideDots(); // …and on the Direction Guides' dots
   }
@@ -3192,7 +3224,7 @@ export class Engine {
       const value = this.menuPanel.sliderValueAt(this._menuHoverUV, this._menuHover);
       if (value != null) return this._setSlider(this._menuHover, value);
     }
-    this._onRightTrigger();
+    this._onRightTrigger(true);
   }
 
   /**
@@ -4163,7 +4195,8 @@ export class Engine {
     if (this._uiHand === 'left') this._pressUi('left');
   }
 
-  _onRightTrigger() {
+  /** `tap`: a gaze tap (no letting go to wait for: Delete takes one block at once). */
+  _onRightTrigger(tap = false) {
     const mine = this._uiHand !== 'left'; // (the pointer on a panel is the right's, or the gaze's)
     if (mine && this._pressUi('right')) return;
     if (this.isMenuOpen()) {
@@ -4171,7 +4204,7 @@ export class Engine {
       return;
     }
     if (this.state.screen === 'playing') {
-      this.useTool();
+      if (tap || !this._startDeleteHold('xr')) this.useTool(); // (Delete: on letting go, the cluster if held: selectend)
       // a second press soon after, on the same creature: a double press (like a double-click)
       const creature = this._creatureOf(this.target?.block);
       const now = performance.now();
@@ -4615,7 +4648,7 @@ export class Engine {
     const t = this.target;
     const tool = this._activeTool();
     // Delete target: see-through (dithered) so you can tell what's behind it
-    this.world.setDithered(t && tool.id === TOOL.DELETE ? t.block : null);
+    this.world.setDithered(t && tool.id === TOOL.DELETE && !this._deleteHold?.armed ? t.block : null); // (held: the whole cluster is, _updateSeeThrough)
     if (!t) return;
     if (tool.id === TOOL.SELECT) {
       const creature = this._creatureOf(t.block);
@@ -4636,7 +4669,7 @@ export class Engine {
         this.placeHL.userData.material.color.set(BLOCK_COLORS[tool.block]).multiplyScalar(EDGE_SHADE);
         this.placeHL.visible = true;
       }
-    } else if (t.block) {
+    } else if (t.block && !this._deleteHold?.armed) {
       toCm(t.block.x, t.block.y, t.block.z, this.deleteHL.position);
       this.deleteHL.visible = true;
     }
@@ -4674,7 +4707,112 @@ export class Engine {
         for (const b of creature ? this._bodyOf(creature) : [block]) blocks.add(b);
       }
     }
+    // Delete held: the cluster it will take, dithered whole
+    if (this._deleteHold?.armed) for (const b of this._deleteHold.blocks) if (this.world.get(b.x, b.y, b.z) === b && !isTranslucent(b.type)) blocks.add(b);
     this.world.setSeeThrough(blocks, internal);
+  }
+
+  // ---------------------------------------------------------------- Delete held: a whole cluster
+  /**
+   * The Delete tool pressed (mouse button, XR trigger, gamepad A: `source`) on a block: it acts
+   * on letting go (_endDeleteHold): one block, or, held DELETE_HOLD_MS, its whole cluster
+   * (World.clusterOf), shown meanwhile with a red wireframe over its outer surface and dithered
+   * whole. Returns whether a hold began (else the caller uses the tool at once).
+   */
+  _startDeleteHold(source) {
+    if (!this.toolsReady() || this._activeTool().id !== TOOL.DELETE || !this.target?.block) return false;
+    this._cancelDeleteHold();
+    this._deleteHold = { source, t0: performance.now(), block: this.target.block, armed: false, blocks: null };
+    return true;
+  }
+
+  /** Per frame: a Delete held long enough takes in the whole cluster of the block it was pressed on. */
+  _updateDeleteHold() {
+    const h = this._deleteHold;
+    if (!h) return;
+    if (this._activeTool().id !== TOOL.DELETE || this.state.screen !== 'playing' || this.state.paused) return this._cancelDeleteHold();
+    if (h.armed || performance.now() - h.t0 < DELETE_HOLD_MS) return;
+    const block = this.world.get(h.block.x, h.block.y, h.block.z) === h.block ? h.block : this.target?.block;
+    if (!block) return this._cancelDeleteHold();
+    h.armed = true;
+    h.blocks = this.world.clusterOf(block).filter((b) => !b.vanishing);
+    this._showClusterWire(h.blocks);
+    this.deleteHL.visible = false;
+    playTick();
+    this._pulse(0.5, 40);
+  }
+
+  /** Letting go of a Delete hold from `source`: the cluster goes if it was held long enough (returns true); else false (one block: the caller uses the tool). */
+  _endDeleteHold(source) {
+    const h = this._deleteHold;
+    if (!h || h.source !== source) return false;
+    this._cancelDeleteHold();
+    if (!h.armed) return false;
+    const live = h.blocks.filter((b) => this.world.get(b.x, b.y, b.z) === b);
+    if (!live.length) return true;
+    const where = this._soundAt(live[0]);
+    let n = 0;
+    for (const b of live) if (this.world.remove(b.x, b.y, b.z)) n++;
+    if (n) {
+      playDelete(where);
+      this._syncCount();
+      this._pulse(0.6, 60);
+    }
+    return true;
+  }
+
+  _cancelDeleteHold() {
+    this._deleteHold = null;
+    this._showClusterWire(null);
+  }
+
+  /**
+   * The red wireframe over a cluster's outer surface (`blocks`; null: none): the edges of every
+   * face of its blocks that faces out of it (a neighbour across it that isn't in the cluster),
+   * leaving out edges between two such faces lying flat in one plane. Thick lines (instanced
+   * thin cylinders, like the one-block Delete wireframe).
+   */
+  _showClusterWire(blocks) {
+    if (this.clusterHL) {
+      this.clusterHL.removeFromParent();
+      this.clusterHL.dispose();
+      this.clusterHL = null;
+    }
+    if (!blocks?.length) return;
+    const inCluster = new Set(blocks.map((b) => cellKey(b.x, b.y, b.z)));
+    const edges = new Map(); // edge key -> { a, b, normals }
+    const c = new THREE.Vector3();
+    const vkey = (v) => `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+    for (const b of blocks) {
+      toCm(b.x, b.y, b.z, c);
+      for (const f of cellFaces()) {
+        if (inCluster.has(cellKey(b.x + f.offset[0], b.y + f.offset[1], b.z + f.offset[2]))) continue; // (inside the cluster)
+        for (let i = 0; i < f.verts.length; i++) {
+          const a = f.verts[i].clone().add(c), e = f.verts[(i + 1) % f.verts.length].clone().add(c);
+          const ka = vkey(a), ke = vkey(e);
+          const k = ka < ke ? ka + '|' + ke : ke + '|' + ka;
+          const edge = edges.get(k);
+          if (edge) edge.normals.push(f.normal);
+          else edges.set(k, { a, b: e, normals: [f.normal] });
+        }
+      }
+    }
+    const lines = [...edges.values()].filter((e) => e.normals.length !== 2 || e.normals[0].dot(e.normals[1]) < 0.999);
+    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 6, 1, true), this.deleteHL.userData.material, lines.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), mid = new THREE.Vector3();
+    lines.forEach((e, i) => {
+      const d = e.b.clone().sub(e.a);
+      s.set(1, d.length(), 1);
+      q.setFromUnitVectors(up, d.normalize());
+      mid.copy(e.a).add(e.b).multiplyScalar(0.5);
+      mesh.setMatrixAt(i, m.compose(mid, q, s));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => { };
+    mesh.renderOrder = 3; // (after the see-through passes)
+    this.deleteHL.parent.add(mesh);
+    this.clusterHL = mesh;
   }
 
   /**
@@ -4776,6 +4914,10 @@ export class Engine {
     const prev = this._padPrev || [];
     this._padPrev = pressed;
     const edge = (i) => pressed[i] && !prev[i];
+    if (prev[0] && !pressed[0] && this._deleteHold?.source === 'pad') {
+      this._updateTarget();
+      if (!this._endDeleteHold('pad')) this.useTool(); // (Delete: on letting go of A, the cluster if held)
+    }
     const ax = (i) => {
       const v = gp.axes[i] || 0;
       return Math.abs(v) < 0.18 ? 0 : v;
@@ -4804,7 +4946,7 @@ export class Engine {
     if (edge(0) && !(this._aim?.source === 'pad' && this._aim.kind === 'mate')) {
       // A: use the tool (at the crosshair; Observer controls only), unless it's started a Mate
       this._updateTarget();
-      this.useTool();
+      if (!this._startDeleteHold('pad')) this.useTool();
     }
     // Y: a selected creature eats (what's in front of it), B: excretes (what's in its tail's slot):
     // on letting go, the way the left stick chose meanwhile (_padAim)
@@ -4922,8 +5064,46 @@ export class Engine {
     }
   }
 
+  /** Paused, the picture is drawn only for a while after something may have changed it (_tick): this is that something. */
+  wake(frames = WAKE_FRAMES) {
+    this._wakeFrames = Math.max(this._wakeFrames ?? 0, frames);
+  }
+
+  /**
+   * Whether this frame can be skipped: paused (windowed: XR always draws), with nothing changed
+   * for WAKE_FRAMES frames (a setting, the camera, the canvas's size, a gamepad being used). The
+   * scene stands still while paused, so the last frame drawn is still right; the GPU rests.
+   */
+  _canIdle() {
+    const s = this.state;
+    if (!s.paused || this._immersive) return false;
+    if (this._padActive()) this.wake(); // (the gamepad works the menu: _pollBrowserGamepad)
+    if (this._wakeFrames > 0) {
+      this._wakeFrames--;
+      return false;
+    }
+    return true;
+  }
+
+  /** Whether a (non-XR) gamepad has a button down or a stick pushed. */
+  _padActive() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) {
+      if (!p?.connected) continue;
+      if (p.buttons.some((b) => b.pressed || b.value > 0.2) || p.axes.some((a) => Math.abs(a) > 0.2)) return true;
+    }
+    return false;
+  }
+
   _tick = (time) => {
     const now = time ?? performance.now();
+    this._idle = this._canIdle();
+    if (this._idle) {
+      this._lastTime = now;
+      this._fpsSince = null; // (Debug → Performance counts drawn frames only)
+      this._fpsFrames = 0;
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - (this._lastTime ?? now)) / 1000));
     this._lastTime = now;
     this._countFrame(now);
@@ -5008,6 +5188,7 @@ export class Engine {
     }
     this._dt = dt;
     this._updateTarget();
+    this._updateDeleteHold();
     this._updateTargetLine(sceneNow);
     this._updateListener();
     const r0 = performance.now();

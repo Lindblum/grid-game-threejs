@@ -1,11 +1,20 @@
-// Block types and their properties, in one place.
+import DATA from '../data/blocks.json' with { type: 'json' };
+
+// Block types and their properties: the table is src/data/blocks.json (edit it there); this
+// module loads it, checks it, turns its block keys into ids, and gives the lookups below.
 //
-// BLOCK_TYPES has one entry per block type. Properties:
+// blocks.json `blockTypes` has one entry per block type (BLOCK_TYPES). Properties:
 //   key             constant name: BLOCK[key] is the id (BLOCK.STONE, …)
 //   id              save-file id; never change it (older saves would stop loading). The
 //                   first types kept their original colour names; newer ones use plain ids
 //   name            display name (tool label, debug panel); lowercased, the BLOCK_STYLE name
 //   color           base colour (instance colour, tool icon, Solid materials mode)
+//   shader          its style's look tuned (geometry.js SHADER_TUNING; tools/shaders.html → Shader →
+//                   Apply writes it): { patternScale, patternShift, roughness, metalness,
+//                   reflections, bumpiness, glow }, each left out as written in the GLSL
+//   color2          its shader's second colour, for the styles that have one (Moss's soil, Berry's
+//                   seeds, Buzzy's stripes, Slither's splotches, Squirmy's marbling, Leaves' gaps,
+//                   Glop's veins, Slop's brown, an empty Egg's spots: geometry.js COLOR2)
 //   style           surface shader number (the per-instance blockStyle.x in the block
 //                   shader; each shader branch in geometry.js is keyed on it). Unique; 0 is
 //                   the plain, flat-colour style
@@ -18,6 +27,16 @@
 //   sinkable        true: a cluster of it that touches no block it can walk on sinks through
 //                   Water: each turn it swaps places with the Water right beneath it (toward
 //                   the origin), if every cell beneath it is Water (sim.js stepSink)
+//   note            free text for designers (unused by the game)
+//   eatSound        the sound effect (sounds.json) eating it plays (left out: 'eat')
+//   digestsTo       key of the block it comes out as when a creature excretes it (left out: an
+//                   eaten creature comes out as Glop, the rest as eaten; the eater's own
+//                   `excretes` wins: world.js excretedType)
+//   solid           true: a solid block (Stone, Dirt, Wood, …): a tree's 'clear' growth stays
+//                   away from it, and so do world-generation 'tree' growth steps (sim.js SOLID_TYPES)
+//   mush            true: soft waste (Glop, Slop, Plop). On random turns (sim.js MUSH_FLOW_CHANCE)
+//                   each block of it flows like Water: down into an empty neighbouring cell
+//                   closer to the origin (sim.js stepMush)
 // Creatures also have:
 //   creature        true
 //   body            'single' (one block: Crawly, Buzzy) or 'chain' (segments: Squirmy, Slither)
@@ -42,9 +61,9 @@
 //   behaviorList    the behaviors it can have (from BEHAVIOR)
 //   defaultBehavior the behavior it starts with
 //   eyeScale        eye size relative to a block
+//   moveSound       the sound effect (sounds.json) it makes moving under its own power
 //   excretes        { foodKey: blockKey }: that food comes out as that block when it excretes it
-//                   (World.excrete; otherwise eaten creatures come out as Glop, eaten Wood, Berries
-//                   and Moss as Slop, Crystal as Stone, the rest as eaten: world.js excretedType)
+//                   (World.excrete; otherwise as the food's digestsTo: world.js excretedType)
 //   needs           its HP, bite and appetite (needs.js): `hp` per block, `bite` (HP its bite
 //                   takes from prey), `hunger` / `thirst`: { every: [min, max] turns between
 //                   pangs, loss: Sate / Quench each pang takes from every block }
@@ -56,140 +75,21 @@
 // turn (null: permanent); `charges` counts down each time the creature eats a block from the
 // buff's own priorityDiet (null: unlimited). The buff expires when either reaches 0.
 
-/** Everything a creature can be doing on its turn (stored on the block as `behavior`, saved with it). */
+/** Everything a creature can be doing on its turn (stored on the block as `behavior`, saved with it; blocks.json lists them by value). */
 export const BEHAVIOR = Object.freeze({
   WANDER: 'wander', // random steps along the surfaces it walks on
   WAIT: 'wait', // stays where it is (e.g. while selected)
   WALK: 'walk', // heads for `walkTarget` (set with the Select tool) by the shortest path
-  TRAPPED: 'trapped', // walled in on all sides: does nothing; freed by a gap, dies if it lasts too long
+  TRAPPED: 'trapped', // walled in on all sides: tries to eat its way out (its Breath runs down: needs.js)
   BURROW: 'burrow', // every 30–60 Wander turns, for 3–6 turns: excrete, eat, go down, over and over (sim.js burrow)
   MATE: 'mate', // with a partner of its kind (Mate, while Fertile): they clamber over each other for MATE_TURNS turns, then the one that started it carries an Egg (sim.js mateTurn)
 });
 
-/** Mating lasts this many turns (BEHAVIOR.MATE). */
-export const MATE_TURNS = 5;
-/** An Egg hatches this many turns after it's laid or placed (sim.js stepEggs). */
-export const GESTATION_TURNS = 5;
+/** Mating lasts this many turns (BEHAVIOR.MATE; blocks.json matingTurns). */
+export const MATE_TURNS = DATA.matingTurns;
 
-export const BLOCK_TYPES = [
-  { key: 'STONE', id: 'gray', name: 'Stone', color: '#9aa0a6', style: 2, opacity: 1, sinkable: true },
-  { key: 'DIRT', id: 'brown', name: 'Dirt', color: '#8b5a2b', style: 1, opacity: 1, sinkable: true },
-  // what a Crawly passes when it has eaten Glop or Slop (World.excrete): dung; it soaks up settled
-  // Water like Dirt, and becomes Wood (sim.js stepDirt); a Squirmy eats it and passes Dirt
-  { key: 'PLOP', id: 'plop', name: 'Plop', color: '#6a4630', style: 15, opacity: 1, sinkable: true }, // brown, wet and lumpy (drawn like Glop)
-  // detritus (World.excrete, excretedType): Glop is fauna waste — eaten creatures, and a dead
-  // creature's body (World.die) — wet and lumpy; Crawlies eat it and pass it as Plop
-  { key: 'GLOP', id: 'glop', name: 'Glop', color: '#9c2a30', style: 17, opacity: 1, sinkable: true }, // raw red, pink veins, whitish chunks
-  // …and Slop is flora waste: eaten Wood, Berries and Moss come out as it — wet, lumpy compost,
-  // green, brown and gray; Crawlies eat it too and pass it as Plop
-  { key: 'SLOP', id: 'slop', name: 'Slop', color: '#5e6438', style: 18, opacity: 1, sinkable: true },
-  { key: 'BERRY', id: 'red', name: 'Berry', color: '#e53935', style: 5, opacity: 1, sinkable: true },
-  { key: 'WOOD', id: 'orange', name: 'Wood', color: '#b8804a', style: 7, opacity: 1 }, // warm tan
-  // a tree's foliage: grows (sim.js stepWood) in empty cells next to its Wood; withers to Slop
-  // when the tree is out of Quench
-  { key: 'LEAVES', id: 'leaves', name: 'Leaves', color: '#9ccc65', style: 20, opacity: 1 }, // light green
-  { key: 'CRYSTAL', id: 'yellow', name: 'Crystal', color: '#e03cd2', style: 8, opacity: 0.9, shadeFlat: true }, // magenta gem
-  { key: 'MOSS', id: 'green', name: 'Moss', color: '#43a047', style: 4, opacity: 1 },
-  { key: 'WATER', id: 'blue', name: 'Water', color: '#1e88e5', style: 3, opacity: 0.55 },
-  {
-    key: 'CRAWLY', id: 'magenta', name: 'Crawly', color: '#d63ad6', style: 6, opacity: 1,
-    creature: true,
-    sinkable: true,
-    body: 'single',
-    legs: true,
-    diet: ['BERRY', 'WOOD', 'LEAVES', 'GLOP', 'SLOP', 'WATER'],
-    priorityDiet: ['BERRY', 'GLOP', 'SLOP'],
-    needs: { hp: 10, bite: 2, hunger: { every: [10, 16], loss: 8 }, thirst: { every: [14, 22], loss: 6 } }, // a steady scavenger
-    walkableBlocks: ['STONE', 'DIRT', 'PLOP', 'GLOP', 'SLOP', 'MOSS', 'CRYSTAL', 'WOOD', 'LEAVES', 'BERRY', 'CRAWLY', 'BUZZY', 'GLOWY', 'SQUIRMY', 'SLITHER'],
-    sightRadius: 2,
-    behaviorList: [BEHAVIOR.WANDER, BEHAVIOR.WAIT, BEHAVIOR.WALK, BEHAVIOR.TRAPPED, BEHAVIOR.MATE],
-    defaultBehavior: BEHAVIOR.WANDER,
-    eyeScale: 0.25,
-    excretes: { GLOP: 'PLOP', SLOP: 'PLOP' }, // (a scavenger: carrion and compost come out as Plop)
-  },
-  {
-    // like a Crawly, but it flies (as if it always had the Flight buff)
-    key: 'BUZZY', id: 'buzzy', name: 'Buzzy', color: '#1f5a3c', style: 12, opacity: 1, // dark green, pearlescent
-    creature: true,
-    body: 'single',
-    fly: true,
-    wings: true,
-    legs: true,
-    flightTurns: 20,
-    diet: ['BERRY', 'SLOP', 'WATER'],
-    priorityDiet: ['BERRY', 'SLOP'],
-    excretes: { SLOP: 'PLOP' },
-    needs: { hp: 8, bite: 1, hunger: { every: [8, 12], loss: 10 }, thirst: { every: [10, 16], loss: 8 } }, // flying burns it up fast
-    walkableBlocks: ['STONE', 'DIRT', 'PLOP', 'GLOP', 'SLOP', 'MOSS', 'CRYSTAL', 'WOOD', 'LEAVES', 'BERRY', 'CRAWLY', 'BUZZY', 'GLOWY', 'SQUIRMY', 'SLITHER'],
-    sightRadius: 3,
-    behaviorList: [BEHAVIOR.WANDER, BEHAVIOR.WAIT, BEHAVIOR.WALK, BEHAVIOR.TRAPPED, BEHAVIOR.MATE],
-    defaultBehavior: BEHAVIOR.WANDER,
-    eyeScale: 0.25,
-  },
-  {
-    // like a Buzzy, but it glows, softly pulsing light green every turn, and tires: 5 turns in
-    // the air, then it falls, and rests where it lands until it can fly again
-    key: 'GLOWY', id: 'glowy', name: 'Glowy', color: '#9be86a', style: 19, opacity: 1, // light green, pearlescent, glowing
-    creature: true,
-    body: 'single',
-    fly: true,
-    flightTurns: 5,
-    glow: true,
-    growsOnBerry: true, // eating a Berry grows it a body segment (World.growSegment)
-    wings: true,
-    legs: true,
-    diet: ['BERRY', 'GLOP', 'SLOP', 'WATER'],
-    priorityDiet: ['GLOP', 'SLOP'],
-    excretes: { GLOP: 'PLOP', SLOP: 'PLOP' },
-    walkableBlocks: ['STONE', 'DIRT', 'PLOP', 'GLOP', 'SLOP', 'MOSS', 'CRYSTAL', 'WOOD', 'LEAVES', 'BERRY', 'CRAWLY', 'BUZZY', 'GLOWY', 'SQUIRMY', 'SLITHER'],
-    sightRadius: 3,
-    behaviorList: [BEHAVIOR.WANDER, BEHAVIOR.WAIT, BEHAVIOR.WALK, BEHAVIOR.TRAPPED, BEHAVIOR.MATE],
-    defaultBehavior: BEHAVIOR.WANDER,
-    eyeScale: 0.25,
-    needs: { hp: 6, bite: 1, hunger: { every: [9, 14], loss: 9 }, thirst: { every: [12, 18], loss: 7 } },
-  },
-  {
-    key: 'SQUIRMY', id: 'squirmy', name: 'Squirmy', color: '#f07898', style: 11, opacity: 1, // pink
-    creature: true,
-    sinkable: true,
-    body: 'chain',
-    selfAvoidance: false, // may curl up alongside itself
-    diet: ['BERRY', 'DIRT', 'PLOP', 'WATER'],
-    priorityDiet: ['BERRY'],
-    needs: { hp: 6, bite: 1, hunger: { every: [14, 22], loss: 6 }, thirst: { every: [8, 14], loss: 10 } }, // eats slowly, dries out fast
-    walkableBlocks: ['STONE', 'DIRT', 'PLOP', 'GLOP', 'SLOP', 'MOSS', 'CRYSTAL', 'WOOD', 'LEAVES', 'BERRY', 'CRAWLY', 'BUZZY', 'GLOWY', 'SQUIRMY', 'SLITHER'], // the solid ones
-    sightRadius: 1, // around its head
-    behaviorList: [BEHAVIOR.WANDER, BEHAVIOR.WAIT, BEHAVIOR.WALK, BEHAVIOR.TRAPPED, BEHAVIOR.BURROW, BEHAVIOR.MATE], // the head's behavior drives the chain
-    defaultBehavior: BEHAVIOR.WANDER,
-    eyeScale: 0.25,
-    excretes: { PLOP: 'DIRT' }, // (it turns Plop back into soil)
-  },
-  {
-    // a copy of the Squirmy (a chain of segments), green and scaly
-    key: 'SLITHER', id: 'slither', name: 'Slither', color: '#2f9e4f', style: 14, opacity: 1, // green, shiny scales
-    creature: true,
-    sinkable: true,
-    body: 'chain',
-    selfAvoidance: true, // never steps next to its own body
-    fangs: true,
-    diet: ['BERRY', 'WATER', 'CRAWLY', 'SQUIRMY', 'BUZZY'],
-    priorityDiet: ['CRAWLY', 'SQUIRMY'],
-    needs: { hp: 12, bite: 4, hunger: { every: [20, 30], loss: 12 }, thirst: { every: [16, 24], loss: 6 } }, // big meals, far apart
-    walkableBlocks: ['STONE', 'DIRT', 'PLOP', 'GLOP', 'SLOP', 'MOSS', 'CRYSTAL', 'WOOD', 'LEAVES', 'BERRY', 'CRAWLY', 'BUZZY', 'GLOWY', 'SQUIRMY', 'SLITHER'], // the solid ones
-    sightRadius: 2, // around its head
-    behaviorList: [BEHAVIOR.WANDER, BEHAVIOR.WAIT, BEHAVIOR.WALK, BEHAVIOR.TRAPPED, BEHAVIOR.MATE], // the head's behavior drives the chain
-    defaultBehavior: BEHAVIOR.WANDER,
-    eyeScale: 0.25,
-  },
-  { key: 'FOG', id: 'fog', name: 'Fog', color: '#d3d7dd', style: 9, opacity: 0.93 }, // light gray
-  { key: 'NIMBUS', id: 'nimbus', name: 'Nimbus', color: '#5b616b', style: 10, opacity: 0.93 }, // dark gray
-  // laid by a creature that mated (it excretes it), or placed: its inventory is the creature
-  // inside (its spots are that creature's colour), which hatches out after GESTATION_TURNS
-  { key: 'EGG', id: 'egg', name: 'Egg', color: '#f4efe4', style: 16, opacity: 1, sinkable: true }, // white, spotted
-  // world-creation helper: a placeholder that takes up cells while the NEW_SCENE_TEMPLATE runs
-  // (e.g. a geode's hollow, or a cave), then every Void is deleted (World.generateNew). Never drawn.
-  { key: 'VOID', id: 'void', name: 'Void', color: '#ffffff', style: 13, opacity: 1, hidden: true },
-];
+/** The block types, from blocks.json (copied: the lists of keys below become ids). */
+export const BLOCK_TYPES = structuredClone(DATA.blockTypes);
 
 /**
  * Block type ids by key (BLOCK.STONE === 'gray', …), built from BLOCK_TYPES. Always refer
@@ -199,18 +99,21 @@ export const BLOCK = Object.freeze(Object.fromEntries(BLOCK_TYPES.map((t) => [t.
 
 // diets and walkable blocks are written as keys (the table can't refer to BLOCK while BLOCK
 // is built from it); turn them into ids
+const idOf = (key, where) => {
+  if (!BLOCK[key]) throw new Error(`blocks.json: ${where} has unknown block key ${key}`);
+  return BLOCK[key];
+};
+const BEHAVIORS = new Set(Object.values(BEHAVIOR));
 for (const t of BLOCK_TYPES) {
-  for (const field of ['diet', 'priorityDiet', 'walkableBlocks']) {
-    if (!t[field]) continue;
-    t[field] = t[field].map((k) => {
-      if (!BLOCK[k]) throw new Error(`BLOCK_TYPES: ${t.name}.${field} has unknown key ${k}`);
-      return BLOCK[k];
-    });
+  for (const field of ['diet', 'priorityDiet', 'walkableBlocks']) if (t[field]) t[field] = t[field].map((k) => idOf(k, `${t.name}.${field}`));
+  if (t.digestsTo) t.digestsTo = idOf(t.digestsTo, `${t.name}.digestsTo`);
+  for (const b of [...(t.behaviorList ?? []), ...(t.defaultBehavior ? [t.defaultBehavior] : [])]) {
+    if (!BEHAVIORS.has(b)) throw new Error(`blocks.json: ${t.name} has unknown behavior ${b}`);
   }
 }
 
 /**
- * Buffs: effects a block carries (`b.buffs = [{ type, turns, charges }]`): `turns` counted
+ * Buffs (blocks.json `buffTypes`): effects a block carries (`b.buffs = [{ type, turns, charges }]`): `turns` counted
  * down each turn by World.tickBuffs (null: permanent), `charges` by World.useBuffCharges
  * each time it eats one of the buff's priorityDiet foods (null: unlimited). Properties:
  *   name   display name (debug panel)
@@ -220,15 +123,10 @@ for (const t of BLOCK_TYPES) {
  *          shell (it keeps its own colour underneath)
  *   fly    it can stand in / move through any empty cell (no floor needed), and doesn't fall
  */
-export const BUFF_TYPES = Object.freeze({
-  rockbiter: {
-    name: 'Rockbiter', color: '#e2b227', // gold
-    diet: [BLOCK.STONE, BLOCK.CRYSTAL], // bites through Stone and Crystal…
-    priorityDiet: [BLOCK.CRYSTAL], // …and goes after any Crystal it sees
-  },
-  flight: { name: 'Flight', fly: true }, // any empty cell is a floor to it, and it never falls
-  fertile: { name: 'Fertile', color: '#ff6fb8' }, // (a Berry: it can Mate; no time limit, used up by mating; pink ripples, like Rockbiter's gold)
-});
+export const BUFF_TYPES = Object.freeze(Object.fromEntries(Object.entries(structuredClone(DATA.buffTypes)).map(([k, buff]) => {
+  for (const field of ['diet', 'priorityDiet']) if (buff[field]) buff[field] = buff[field].map((key) => idOf(key, `buffTypes.${k}.${field}`));
+  return [k, buff];
+})));
 
 /** The buffs with a colour, in order: a creature's tint flag (blockStyle.z) is its first coloured buff's place here + 1 (World._refreshLook; the shader's BUFF_GLOW_n). */
 export const TINT_BUFFS = Object.keys(BUFF_TYPES).filter((k) => BUFF_TYPES[k].color);

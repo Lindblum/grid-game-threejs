@@ -1,3 +1,4 @@
+import { GRAPH_SERIES, drawPopGraph } from './popGraph.js';
 import * as THREE from 'three';
 import { TOOLS } from './tools.js';
 import { drawToolIcon, roundRect } from './icons.js';
@@ -464,7 +465,11 @@ const LOG_COLORS = { log: '#e8ecf2', info: '#9cc8ff', warn: '#ffd166', error: '#
 /** A section's readouts' height: its key / value box, its log box (`logLines` lines). */
 const wellHeight = (section, logLines) =>
   (section.rows ? 2 * WELL_PAD + section.rows.length * KV_ROW + BUTTON_GAP : 0) +
+  (section.graph ? GRAPH_BOX_H + BUTTON_GAP : 0) +
   (section.log ? 2 * WELL_PAD + logLines * LOG_LINE + BUTTON_GAP : 0);
+// Debug → Graphs (popGraph.js): the graph's height, and its legend beneath (GRAPH_LEGEND_COLS a row: each series' line, name and count now)
+const GRAPH_H = 380, GRAPH_LEGEND_COLS = 3, GRAPH_LEGEND_ROW = 38;
+const GRAPH_BOX_H = 2 * WELL_PAD + GRAPH_H + 10 + Math.ceil(GRAPH_SERIES.length / GRAPH_LEGEND_COLS) * GRAPH_LEGEND_ROW;
 
 /** A section's dark framed box (x, y, w, h). */
 function well(ctx, x, y, w, h) {
@@ -522,7 +527,7 @@ export class MenuPanel extends CanvasPanel {
    */
   draw(model, hoverId, highlight = false) {
     // (a log counts by its version: its lines aren't compared every frame)
-    const sig = JSON.stringify([model, hoverId, highlight, Math.round(this.scroll), this.canvas.width, this.canvas.height, this.corner, this.handleHot], (k, v) => (k === 'log' ? undefined : v));
+    const sig = JSON.stringify([model, hoverId, highlight, Math.round(this.scroll), this.canvas.width, this.canvas.height, this.corner, this.handleHot], (k, v) => (k === 'log' || k === 'graph' ? undefined : v)); // (the log and graph change with logVersion / graphVersion)
     if (sig === this._last) return;
     this._last = sig;
     this.isOpen = !!model;
@@ -604,6 +609,7 @@ export class MenuPanel extends CanvasPanel {
       if (it.section?.open) {
         if (it.section.table) y = this._drawGuide(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT) + BUTTON_GAP;
         if (it.section.rows) y = this._drawRows(ctx, it.section.rows, x + OPTION_INDENT, y, w - OPTION_INDENT);
+        if (it.section.graph) y = this._drawGraph(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT);
         if (it.section.log) y = this._drawLog(ctx, it.section.log, x + OPTION_INDENT, y, w - OPTION_INDENT);
         y = this._drawItems(ctx, it.section.items, x + OPTION_INDENT, y, w - OPTION_INDENT, hoverId);
       }
@@ -735,6 +741,36 @@ export class MenuPanel extends CanvasPanel {
       ctx.fillText(fit(ctx, v, x + w - WELL_PAD - vx), vx, cy);
     });
     return y + h + BUTTON_GAP;
+  }
+
+  /** Debug → Graphs: the block counts' line graph (drawPopGraph) and its legend in a box from (x, y), `w` wide. Returns the next y. */
+  _drawGraph(ctx, section, x, y, w) {
+    const history = section.graph, view = section.graphView;
+    well(ctx, x, y, w, GRAPH_BOX_H);
+    drawPopGraph(ctx, history, { x: x + WELL_PAD, y: y + WELL_PAD, w: w - 2 * WELL_PAD, h: GRAPH_H, font: 24, turns: view.turns, zoom: view.zoom, style: section.graphStyle });
+    const now = history.latest(), colW = (w - 2 * WELL_PAD) / GRAPH_LEGEND_COLS;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    GRAPH_SERIES.forEach((s, i) => {
+      const lx = x + WELL_PAD + (i % GRAPH_LEGEND_COLS) * colW, ly = y + WELL_PAD + GRAPH_H + 10 + (Math.floor(i / GRAPH_LEGEND_COLS) + 0.5) * GRAPH_LEGEND_ROW;
+      drawToolIcon(ctx, { id: s.id, block: s.id }, lx + 14, ly, 30, section.graphStyle);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 5;
+      ctx.setLineDash(s.critter ? [] : [10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(lx + 34, ly);
+      ctx.lineTo(lx + 58, ly);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = KV_FONT;
+      ctx.fillStyle = '#e8ecf2';
+      const label = `${s.name} `;
+      ctx.fillText(fit(ctx, label, colW - 120), lx + 66, ly);
+      ctx.font = MONO_FONT;
+      ctx.fillStyle = 'rgba(232,236,242,0.6)';
+      ctx.fillText(String(now[s.id]), lx + 66 + Math.min(ctx.measureText(label).width + 4, colW - 120), ly);
+    });
+    return y + GRAPH_BOX_H + BUTTON_GAP;
   }
 
   /** The log's newest lines in a box from (x, y), `w` wide, coloured by level. Returns the next y. */

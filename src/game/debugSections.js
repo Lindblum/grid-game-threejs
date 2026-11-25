@@ -2,7 +2,7 @@
 // Debug dock and the XR debug tablet, and remembered in this browser. `panel` is the whole panel
 // (its Debug button): collapsed, only the button shows.
 
-export const DEBUG_SECTIONS = ['performance', 'inspector', 'docking', 'logging'];
+export const DEBUG_SECTIONS = ['performance', 'graphs', 'inspector', 'docking', 'logging'];
 const START_COLLAPSED = new Set(['docking']); // (until opened once)
 
 const key = (id) => `debugCollapsed.${id}`;

@@ -9,6 +9,7 @@ import { controlsGuide } from './game/controlsGuide.js';
 import { cellURL } from './game/inputIcons.js';
 import { debugModel } from './game/debugModel.js';
 import { debugSections } from './game/debugSections.js';
+import { GRAPH_SERIES, drawPopGraph } from './game/popGraph.js';
 import { playTick } from './game/audio.js';
 
 /** How far (px) a press may move before its release no longer counts as a click. */
@@ -344,6 +345,74 @@ function DebugSection({ item, children }) {
 }
 
 /**
+ * Debug → Graphs (browser): the live line graph of block counts (popGraph.js), redrawn as turns
+ * come in and as the panel resizes; its legend, with each count now, shows or hides a series
+ * when clicked; Log scale shows small counts beside big ones. Both remembered in this browser.
+ */
+function PopGraph({ history, version, view, iconStyle }) {
+  const canvasRef = useRef(null);
+  const [width, setWidth] = useState(0);
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('debugGraphHidden') ?? '[]'));
+    } catch {
+      return new Set();
+    }
+  });
+  const [log, setLog] = useState(() => localStorage.getItem('debugGraphLog') === '1');
+  useEffect(() => {
+    const el = canvasRef.current;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el || !width) return;
+    const dpr = window.devicePixelRatio || 1, h = Math.round(width * 0.6);
+    el.width = Math.round(width * dpr);
+    el.height = Math.round(h * dpr);
+    el.style.height = `${h}px`;
+    const ctx = el.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, h);
+    drawPopGraph(ctx, history, { w: width, h, log, hidden, font: 11, turns: view.turns, zoom: view.zoom, style: iconStyle });
+  }, [history, version, width, hidden, log, view, iconStyle?.materials, iconStyle?.smooth]);
+  const toggle = (id) => {
+    const next = new Set(hidden);
+    if (!next.delete(id)) next.add(id);
+    setHidden(next);
+    localStorage.setItem('debugGraphHidden', JSON.stringify([...next]));
+  };
+  const now = history.latest();
+  return (
+    <div className="debug-box debug-graph">
+      <canvas ref={canvasRef} />
+      <div className="graph-legend">
+        {GRAPH_SERIES.map((s) => (
+          <button key={s.id} className={hidden.has(s.id) ? 'off' : ''} onClick={() => toggle(s.id)} title={hidden.has(s.id) ? 'Show' : 'Hide'}>
+            <img className="graph-icon" src={toolIconURL({ id: s.id, block: s.id }, 48, iconStyle)} alt="" draggable={false} />
+            <span className={`graph-key${s.critter ? '' : ' dashed'}`} style={{ borderColor: s.color }} />
+            {s.name} <b>{now[s.id]}</b>
+          </button>
+        ))}
+      </div>
+      <label className="graph-log">
+        <input
+          type="checkbox"
+          checked={log}
+          onChange={(e) => {
+            setLog(e.target.checked);
+            localStorage.setItem('debugGraphLog', e.target.checked ? '1' : '0');
+          }}
+        />{' '}
+        Log scale
+      </label>
+    </div>
+  );
+}
+
+/**
  * Options → Debug (browser): a side panel under Options, the next row of the left column. Its
  * terminal button opens and closes it (closed, only the button shows); open, Performance (FPS
  * and timings), the Inspector (the selected / targeted block's properties) and Logging (the
@@ -410,6 +479,7 @@ function DebugPanel({ engine }) {
                 </table>
               </div>
             )}
+            {it.section.graph && <PopGraph history={it.section.graph} version={it.section.graphVersion} view={it.section.graphView} iconStyle={it.section.graphStyle} />}
             {it.section.log && (
               <div
                 className="debug-log"

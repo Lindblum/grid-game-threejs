@@ -12,30 +12,59 @@
 //  - A predator's bite takes `needs.bite` HP from the prey's block ('creatureHurt', cause
 //    'bite'); only the bite that takes it to 0 eats it.
 //  - A block at 0 HP dies: it becomes Glop (World.dieBlock; the whole critter: World.die).
+//  - Breath: a critter walled in (no empty or Fog cell next to any block of its body, other
+//    critters counting as gaps: canBreathe) loses BREATH_LOSS Breath a turn ('creaturePang', kind
+//    'breath'), and with none left HP, like a pang with nothing left to take; breathing again,
+//    it gets BREATH_GAIN back a turn. (This replaced dying after a set number of turns Trapped.)
 //  - Every HEAL_EVERY turns a block with at least HEAL_AT of its Sate and of its Quench heals
 //    HEAL_HP, up to its type's full HP ('creatureHeal').
 //
 // The values are shown only in the Debug panel's Inspector. Blocks get them when first needed
 // (a creature placed, born, grown or loaded from an older save starts full).
+import { rule } from './rules.js';
 import { BLOCK, blockProps, isChainCreature, isCreature } from './blocks.js';
+import { NEIGHBOR_DIRS, cellKey } from './lattice.js';
 
 /** Sate and Quench run from 0 to this. */
-export const MAX_SATE = 100;
-export const MAX_QUENCH = 100;
+export const MAX_SATE = rule('needs', 'MAX_SATE'); // (rules.json)
+export const MAX_QUENCH = rule('needs', 'MAX_QUENCH'); // (rules.json)
 /** Below this share of its Sate (or Quench), a critter eats (or drinks) anything it can. */
-export const HUNGRY = 0.75;
+export const HUNGRY = rule('needs', 'HUNGRY'); // (rules.json)
 /** Sate one eaten block gives every block of the eater: a creature (meat), or anything else. */
-export const MEAT_SATE = 50;
-export const FOOD_SATE = 30;
+export const MEAT_SATE = rule('needs', 'MEAT_SATE'); // (rules.json)
+export const FOOD_SATE = rule('needs', 'FOOD_SATE'); // (rules.json)
+/** HP an eaten Berry gives back to every block of the eater (up to its type's full HP): 'creatureBerryHeal'. */
+export const BERRY_HP = rule('needs', 'BERRY_HP'); // (rules.json)
 /** Quench one drink of Water gives every block of the drinker. */
-export const DRINK_QUENCH = 35;
+export const DRINK_QUENCH = rule('needs', 'DRINK_QUENCH'); // (rules.json)
 /** HP a pang takes from a block with no Sate (or Quench) left. */
-export const PANG_DAMAGE = 1;
+export const PANG_DAMAGE = rule('needs', 'PANG_DAMAGE'); // (rules.json)
+
+/** Breath runs from 0 to this: a walled-in critter loses BREATH_LOSS a turn, one that can breathe gets BREATH_GAIN back. */
+export const MAX_BREATH = rule('needs', 'MAX_BREATH'); // (rules.json)
+export const BREATH_LOSS = rule('needs', 'BREATH_LOSS'); // (rules.json)
+export const BREATH_GAIN = rule('needs', 'BREATH_GAIN'); // (rules.json)
+
+/**
+ * Whether critter `body` (its blocks) can breathe: some block of it has a neighbouring cell
+ * that's empty, Fog (or a Nimbus), or another critter (it can move away). Anything else walls
+ * it in, Water too.
+ */
+export function canBreathe(world, body) {
+  const own = new Set(body);
+  for (const b of body) {
+    for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
+      const n = world.blocks.get(cellKey(b.x + dx, b.y + dy, b.z + dz));
+      if (!n || n.type === BLOCK.FOG || n.type === BLOCK.NIMBUS || (isCreature(n.type) && !own.has(n))) return true;
+    }
+  }
+  return false;
+}
 
 /** Healing: every this many turns, a block at or above HEAL_AT of both its Sate and Quench gets HEAL_HP back. */
-export const HEAL_EVERY = 5;
-export const HEAL_AT = 0.5;
-export const HEAL_HP = 1;
+export const HEAL_EVERY = rule('needs', 'HEAL_EVERY'); // (rules.json)
+export const HEAL_AT = rule('needs', 'HEAL_AT'); // (rules.json)
+export const HEAL_HP = rule('needs', 'HEAL_HP'); // (rules.json)
 
 /** Type `type`'s needs (blocks.js `needs`). */
 export const needsOfType = (type) => blockProps(type).needs ?? null;
@@ -47,6 +76,7 @@ export function needsOf(block) {
   block.hp ??= t.hp;
   block.sate ??= MAX_SATE;
   block.quench ??= MAX_QUENCH;
+  block.breath ??= MAX_BREATH;
   return block;
 }
 
@@ -60,16 +90,25 @@ const randomIn = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
 
 /**
  * A creature whose blocks are `body` ate a block of `foodType`: Water restores Quench to every
- * block of it, anything else Sate (more for a creature).
+ * block of it, anything else Sate (more for a creature); a Berry also HP (BERRY_HP). Returns the
+ * HP the Berry gave back (summed over the body; 0 at full HP, or for anything else).
  */
 export function feed(body, foodType) {
   const water = foodType === BLOCK.WATER;
   const amount = water ? DRINK_QUENCH : isCreature(foodType) ? MEAT_SATE : FOOD_SATE;
+  let healed = 0;
   for (const b of body) {
     const n = needsOf(b);
     if (water) n.quench = Math.min(MAX_QUENCH, n.quench + amount);
     else n.sate = Math.min(MAX_SATE, n.sate + amount);
+    const full = needsOfType(b.type)?.hp;
+    if (foodType === BLOCK.BERRY && full != null && n.hp > 0 && n.hp < full) {
+      const hp = Math.min(full, n.hp + BERRY_HP);
+      healed += hp - n.hp;
+      n.hp = hp;
+    }
   }
+  return healed;
 }
 
 /**
@@ -104,7 +143,6 @@ export function stepNeeds(world) {
       if (--head[counter] > 0) continue;
       head[counter] = randomIn(need.every);
       pangs++;
-      world.emit('creaturePang', { block: head, kind });
       for (const b of body) {
         const n = needsOf(b);
         if (n[key] > 0) n[key] = Math.max(0, n[key] - need.loss);
@@ -113,6 +151,22 @@ export function stepNeeds(world) {
           world.emit('creatureHurt', { block: b, cause: kind });
         }
       }
+      world.emit('creaturePang', { block: head, kind, level: needsOf(head)[key] / (key === 'sate' ? MAX_SATE : MAX_QUENCH) });
+    }
+    // Breath: walled in, it runs out (then HP goes); breathing, it comes back
+    if (canBreathe(world, body)) {
+      for (const b of body) needsOf(b).breath = Math.min(MAX_BREATH, needsOf(b).breath + BREATH_GAIN);
+    } else {
+      pangs++;
+      for (const b of body) {
+        const n = needsOf(b);
+        if (n.breath > 0) n.breath = Math.max(0, n.breath - BREATH_LOSS);
+        else {
+          n.hp = Math.max(0, n.hp - PANG_DAMAGE);
+          world.emit('creatureHurt', { block: b, cause: 'breath' });
+        }
+      }
+      world.emit('creaturePang', { block: head, kind: 'breath', level: needsOf(head).breath / MAX_BREATH });
     }
     // well fed and watered: heal a bit now and then
     if ((world.turn ?? 0) % HEAL_EVERY === 0) {

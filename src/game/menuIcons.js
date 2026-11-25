@@ -456,6 +456,16 @@ const DRAW = {
     line(ctx, P, [[0.34, 0.82], [0.66, 0.82]]);
     line(ctx, P, [[0.44, 0.3], [0.44, 0.58]]);
   },
+  brightness(ctx, P) {
+    // Brightness: a sun, a circle and its rays
+    const pts = [];
+    for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2; pts.push([0.5 + 0.17 * Math.cos(a), 0.5 + 0.17 * Math.sin(a)]); }
+    line(ctx, P, pts);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      line(ctx, P, [[0.5 + 0.27 * c, 0.5 + 0.27 * s], [0.5 + 0.38 * c, 0.5 + 0.38 * s]]);
+    }
+  },
   xrResolution(ctx, P) {
     // XR Resolution: a pixel grid, its cells coarser toward one corner
     line(ctx, P, [[0.16, 0.16], [0.84, 0.16], [0.84, 0.84], [0.16, 0.84], [0.16, 0.16]]);
@@ -631,6 +641,11 @@ const DRAW = {
     ctx.stroke();
     line(ctx, P, [[0.5, 0.62], [0.7, 0.36]]);
     circle(ctx, P, 0.5, 0.62, 0.05, s, { fill: true });
+  },
+  graphs(ctx, P) {
+    // Debug → Graphs: axes, and a line wandering up and down across them
+    line(ctx, P, [[0.16, 0.14], [0.16, 0.84], [0.88, 0.84]]);
+    line(ctx, P, [[0.22, 0.66], [0.38, 0.46], [0.52, 0.58], [0.68, 0.3], [0.84, 0.4]]);
   },
   inspector(ctx, P, s) {
     // Debug → Inspector: a magnifying glass

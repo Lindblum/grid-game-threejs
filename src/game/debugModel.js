@@ -1,9 +1,10 @@
 // The Debug panel's content, shared by the browser's Debug panel (App.jsx) and the XR one
 // (xrPanels.js DebugPanel), as a menu like Options' (menuModel): each section a button
 // ("Title: summary", a chevron) whose content opens beneath it: `rows` (a box of key / value
-// readouts) or `log` (the recent console log, newest last).
+// readouts), `log` (the recent console log, newest last) or `graph` (popGraph.js: block counts, turn by turn).
 import { debugSections } from './debugSections.js';
 import { getLogs, getLogVersion } from './debugLog.js';
+import { GRAPH_VIEW } from './popGraph.js';
 
 /**
  * Debug → Docking: live tuning of where XR panels dock on a controller (Engine._layoutRow), in
@@ -50,6 +51,7 @@ export function debugModel(engine, logLimit = 1000) {
           ['Triangles', engine.triangles == null ? '—' : engine.triangles.toLocaleString()],
         ],
       }),
+      section('graphs', 'graphs', 'Graphs', engine.popHistory.turns.length ? `${engine.popHistory.turns.length} turns` : null, graphContent(engine)),
       section('inspector', 'inspector', 'Inspector', info.title, info.rows.length ? { rows: info.rows.map(([k, v]) => [k, String(v)]) } : {}), // (nothing to inspect: no box)
       section('docking', 'controllerGuideOn', 'Docking', null, dockContent(engine.state.dockTune)),
       section('logging', 'logging', 'Logging', `${logs.length} lines`, { log: logs, logVersion: getLogVersion() }),
@@ -76,5 +78,22 @@ function dockContent(tune) {
       })),
       { id: 'dock:reset', icon: 'back', label: 'Reset Docking' },
     ],
+  };
+}
+
+/** Debug → Graphs' content: the graph (popGraph.js; drawn with its zoom and the blocks' icons in the game's look), then its zoom sliders. */
+function graphContent(engine) {
+  const view = engine.state.graphView;
+  return {
+    graph: engine.popHistory,
+    graphVersion: engine.popHistory.version,
+    graphView: view,
+    graphStyle: { materials: engine.state.materials, smooth: engine.state.smoothRendering },
+    items: Object.entries(GRAPH_VIEW).map(([k, spec]) => ({
+      id: `graph:${k}`,
+      icon: spec.icon,
+      label: `${spec.label}: ${k === 'zoom' ? `${view[k]}×` : view[k]}`,
+      slider: { min: spec.min, max: spec.max, step: spec.step, value: view[k] },
+    })),
   };
 }
