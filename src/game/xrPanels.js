@@ -654,6 +654,8 @@ export class MenuPanel extends CanvasPanel {
       track = { x0: bx + bw - 34 - SLIDER_TRACK, x1: bx + bw - 34, min, max, step: it.slider.step ?? 1 };
       const ty = y + bh / 2;
       const kx = track.x0 + ((value - min) / (max - min)) * (track.x1 - track.x0);
+      ctx.save();
+      if (it.disabled) ctx.globalAlpha *= 0.45;
       ctx.lineCap = 'round';
       ctx.lineWidth = 10;
       ctx.strokeStyle = 'rgba(255,255,255,0.25)';
@@ -662,6 +664,7 @@ export class MenuPanel extends CanvasPanel {
       ctx.beginPath(); ctx.moveTo(track.x0, ty); ctx.lineTo(kx, ty); ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(kx, ty, 17, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
       right = track.x0 - 24;
     }
     if (it.sub) {

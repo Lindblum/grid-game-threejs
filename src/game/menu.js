@@ -42,7 +42,7 @@ export const VOLUME = Object.freeze({ min: 0, max: 1, step: 0.1, default: 1 });
 
 /** Options → Accessibility → Camera Speed: a multiplier on how fast the camera turns (mouse and stick), 10% to 150%. */
 export const CAMERA_SPEED = Object.freeze({ min: 0.1, max: 1.5, step: 0.1, default: 1 });
-/** Options → Display, with View Mode 3D: SBS: Depth (a multiplier on the eyes' separation: 0 flat) and Convergence (how far the screen's depth sits, × the distance to what the camera looks at). */
+/** Options → Display, for the 3D: SBS views: 3D Depth (a multiplier on the eyes' separation: 0 flat) and 3D Convergence (how far the screen's depth sits, × the distance to what the camera looks at). */
 export const STEREO_DEPTH = Object.freeze({ min: 0, max: 2, step: 0.1, default: 1 });
 export const STEREO_CONVERGENCE = Object.freeze({ min: 0.5, max: 2, step: 0.05, default: 1 });
 /** Options → Accessibility → Vibration: how strong the controllers' haptics are, 0 (off) to 2 (1: as made). */
@@ -55,19 +55,22 @@ const BACKGROUND_ICONS = { solid: 'bgSolid', skybox: 'bgSky', passthrough: 'bgPa
 
 /**
  * Options → Display → View Mode, in dropdown order (from 4d-viewer-threejs). Normal and 3D: SBS
- * (half side-by-side, for 3D TVs) are windowed; the rest are XR sessions. Phones get the phone views, headsets and PCs with a
+ * (Half, for 3D TVs; Full, for phone viewers like Cardboard) are windowed; the rest are XR sessions. Phones get the phone views, headsets and PCs with a
  * headset the HMD one.
  */
-export const VIEWS = ['normal', 'sbs', 'hmd', 'phoneAR', 'phoneViewer'];
+export const VIEWS = ['normal', 'sbs', 'sbsFull', 'hmd', 'phoneAR', 'phoneViewer'];
 export const XR_VIEWS = ['hmd', 'phoneAR', 'phoneViewer'];
+/** The windowed stereo views (engine.js _renderSideBySide): 3D Depth and 3D Convergence set their eyes. */
+export const SCREEN_STEREO_VIEWS = ['sbs', 'sbsFull'];
 const VIEW_LABELS = {
   normal: 'Normal',
-  sbs: '3D: SBS',
+  sbs: '3D: SBS (Half)',
+  sbsFull: '3D: SBS (Full)',
   hmd: 'XR: HMD Stereo',
   phoneAR: 'XR: Phone AR',
   phoneViewer: 'XR: Phone Viewer',
 };
-const VIEW_ICONS = { normal: 'monitor', sbs: 'monitorSbs', hmd: 'xr', phoneAR: 'phone', phoneViewer: 'phoneViewer' };
+const VIEW_ICONS = { normal: 'monitor', sbs: 'monitorSbs', sbsFull: 'monitorSbsFull', hmd: 'xr', phoneAR: 'phone', phoneViewer: 'phoneViewer' };
 
 /**
  * The views this device can show. `env`: { phone, headset, xrSupported }.
@@ -75,7 +78,7 @@ const VIEW_ICONS = { normal: 'monitor', sbs: 'monitorSbs', hmd: 'xr', phoneAR: '
  */
 export function availableViews(env) {
   return VIEWS.filter((view) => {
-    if (view === 'sbs') return !env.headset;
+    if (SCREEN_STEREO_VIEWS.includes(view)) return !env.headset;
     if (view === 'hmd') return !env.phone && env.xrSupported;
     if (view === 'phoneAR' || view === 'phoneViewer') return env.phone;
     return true;
@@ -159,7 +162,7 @@ export function sectionOf(model, id) {
 
 /** Why this device can't show `view` (see availableViews). */
 function viewUnavailableReason(view, state) {
-  if (view === 'sbs') return 'A headset’s browser can’t show 3D: SBS';
+  if (SCREEN_STEREO_VIEWS.includes(view)) return `A headset’s browser can’t show ${VIEW_LABELS[view]}`;
   if (view === 'phoneAR' || view === 'phoneViewer') return 'Needs a phone';
   if (state.phone) return 'Needs a headset';
   return 'WebXR isn’t available here. Open the game in a headset browser over HTTPS for XR.';
@@ -220,27 +223,29 @@ function materialsItem(state) {
 
 /** Options → Display: graphics / performance settings. */
 function displayItems(state) {
-  const stereo = !state.inXR && state.screenView === 'sbs';
+  const stereo = !state.inXR && SCREEN_STEREO_VIEWS.includes(state.screenView);
   return [
     viewItem(state),
+    // 3D views: how strong, and at what distance the screen is (only those views have them)
+    {
+      id: 'stereoDepth',
+      label: `3D Depth: ${Math.round(state.stereoDepth * 100)}%`,
+      icon: 'stereoDepth',
+      slider: { min: STEREO_DEPTH.min, max: STEREO_DEPTH.max, step: STEREO_DEPTH.step, value: state.stereoDepth },
+      disabled: !stereo,
+      title: stereo ? 'How far apart the eyes are: more for stronger 3D, 0% for flat' : 'Needs a 3D View Mode',
+    },
+    {
+      id: 'stereoConvergence',
+      label: `3D Convergence: ${state.stereoConvergence.toFixed(2)}×`,
+      icon: 'stereoConvergence',
+      slider: { min: STEREO_CONVERGENCE.min, max: STEREO_CONVERGENCE.max, step: STEREO_CONVERGENCE.step, value: state.stereoConvergence },
+      disabled: !stereo,
+      title: stereo
+        ? "The distance that sits at the screen's depth, × the camera's distance to what it looks at: nearer comes out of the screen, farther goes behind it"
+        : 'Needs a 3D View Mode',
+    },
     background(state),
-    // 3D views: how strong, and at what distance the screen is
-    ...(stereo
-      ? [
-        {
-          id: 'stereoDepth',
-          label: `Depth: ${state.stereoDepth > 0 ? `${Math.round(state.stereoDepth * 100)}%` : 'Flat'}`,
-          icon: 'stereoDepth',
-          slider: { min: STEREO_DEPTH.min, max: STEREO_DEPTH.max, step: STEREO_DEPTH.step, value: state.stereoDepth },
-        },
-        {
-          id: 'stereoConvergence',
-          label: `Convergence: ${state.stereoConvergence.toFixed(2)}×`,
-          icon: 'stereoConvergence',
-          slider: { min: STEREO_CONVERGENCE.min, max: STEREO_CONVERGENCE.max, step: STEREO_CONVERGENCE.step, value: state.stereoConvergence },
-        },
-      ]
-      : []),
     {
       id: 'brightness',
       label: `Brightness: ${Math.round(state.brightness * 100)}%`,
@@ -272,6 +277,8 @@ function displayItems(state) {
       label: `XR Resolution: ${Math.round(state.xrResolution * 100)}%${state.xrResolutionActive != null && state.xrResolution !== state.xrResolutionActive ? ' (on release)' : ''}`,
       icon: 'xrResolution',
       slider: { min: XR_RESOLUTION.min, max: XR_RESOLUTION.max, step: XR_RESOLUTION.step, value: state.xrResolution },
+      disabled: !state.inXR,
+      title: state.inXR ? "The headset's resolution: lower draws faster" : 'Needs an XR View Mode',
     },
   ];
 }

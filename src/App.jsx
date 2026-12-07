@@ -101,7 +101,7 @@ function Overlay({ engine }) {
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   // View Mode → 3D: SBS: the page's UI is drawn for each eye too, a little in front
   // of the screen (see .eye in styles.css)
-  const stereo = !s.inXR && s.screenView === 'sbs' ? s.screenView : null;
+  const stereo = !s.inXR && ['sbs', 'sbsFull'].includes(s.screenView) ? s.screenView : null;
   useMirroredScroll(!!stereo);
   if (!stereo) return <OverlayView engine={engine} s={s} />;
   return ['left', 'right'].map((eye) => (
@@ -722,7 +722,7 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
 
   const renderItem = (it) =>
     it.slider ? (
-      <label key={it.id} className={`btn menu-btn menu-slider${s.menuFocus === it.id ? ' focused' : ''}`}>
+      <label key={it.id} className={`btn menu-btn menu-slider${s.menuFocus === it.id ? ' focused' : ''}${it.disabled ? ' disabled' : ''}`} title={it.title}>
         {it.icon && <img className="menu-icon" src={menuItemIconURL(it.icon)} alt="" draggable={false} />}
         <MenuLabel text={it.label} />
         <input
@@ -731,6 +731,7 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
           max={it.slider.max}
           step={it.slider.step}
           value={it.slider.value}
+          disabled={it.disabled}
           onChange={(e) => engine._setSlider(it.id, Number(e.target.value))}
         />
       </label>

@@ -27,7 +27,7 @@ import {
 } from './audio.js';
 import { RightHudPanel, MenuPanel, DebugPanel, ViewPanel } from './xrPanels.js';
 import { debugModel, DOCK_TUNE } from './debugModel.js';
-import { menuModel, displayName, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
+import { menuModel, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
@@ -326,7 +326,7 @@ export class Engine {
       page: 0,
       toolIndex: 0,
       inXR: false, // in an XR view (a WebXR session, or the handheld motion-sensor view)
-      screenView: 'normal', // View Mode outside XR: 'normal' or 'sbs' (see menu.js currentView)
+      screenView: 'normal', // View Mode outside XR: 'normal', 'sbs' or 'sbsFull' (see menu.js currentView)
       windowView: 'normal', // the last of those picked (remembered: a refresh comes back to it; screenView goes Normal on entering XR)
       views: ['normal'], // View Mode: the views this device can show (menu.js availableViews)
       phone: false, // a phone / tablet: XR is Phone AR or Phone Viewer instead of HMD Stereo
@@ -467,7 +467,7 @@ export class Engine {
    */
   _applyOptions(saved) {
     if (!saved) return;
-    if (['normal', 'sbs'].includes(saved.windowView)) this.setState({ screenView: saved.windowView, windowView: saved.windowView }); // View Mode, the last outside XR
+    if (['normal', ...SCREEN_STEREO_VIEWS].includes(saved.windowView)) this.setState({ screenView: saved.windowView, windowView: saved.windowView }); // View Mode, the last outside XR
     const bool = (k) => typeof saved[k] === 'boolean';
     // (older settings stored Music and Sounds on / off)
     if (typeof saved.musicVolume === 'number' || bool('musicOn')) this.setMusicVolume(saved.musicVolume ?? (saved.musicOn ? 1 : 0));
@@ -4375,11 +4375,16 @@ export class Engine {
     return true;
   }
 
-  /** The pointer in the view's own terms: in 3D: SBS each half of the screen shows the whole view. */
+  /**
+   * The pointer in the view's own terms: in 3D: SBS (Half) each half of the screen shows the
+   * whole view; in Full, the middle half of it (each eye's view is half as wide).
+   */
   _viewMouse() {
-    if (this.state.screenView !== 'sbs') return this.mouse;
+    const view = this.state.screenView;
+    if (!SCREEN_STEREO_VIEWS.includes(view)) return this.mouse;
     const u = (this.mouse.x + 1) / 2;
-    return new THREE.Vector2((u < 0.5 ? u * 2 : u * 2 - 1) * 2 - 1, this.mouse.y);
+    const x = (u < 0.5 ? u * 2 : u * 2 - 1) * 2 - 1; // (across the eye's view)
+    return new THREE.Vector2(view === 'sbsFull' ? x / 2 : x, this.mouse.y);
   }
 
   /**
@@ -4585,11 +4590,16 @@ export class Engine {
     return SBS_EYE_SEPARATION * this.state.stereoDepth;
   }
 
-  /** View Mode → 3D: SBS (half side-by-side, for 3D TVs): each eye squeezed into half the screen. */
+  /**
+   * View Mode → 3D: SBS: each eye in half the screen. Half (for 3D TVs): each keeps the whole
+   * screen's aspect, squeezed to half width. Full (for phone viewers like Cardboard): each is
+   * drawn at its half's own aspect, unsqueezed.
+   */
   _renderSideBySide() {
     const r = this.renderer, cam = this.camera;
     this._sbs ??= new THREE.StereoCamera();
     this._sbs.eyeSep = this._stereoEyeSep();
+    this._sbs.aspect = this.state.screenView === 'sbsFull' ? 0.5 : 1; // (each eye's aspect: the camera's times this)
     cam.updateMatrixWorld();
     this._setStereoFocus();
     this._sbs.update(cam);
@@ -4617,7 +4627,7 @@ export class Engine {
     } else if (this.renderer.xr.isPresenting) {
       this.phoneStereo.update(dt, s.background === 'passthrough');
       this.phoneStereo.render(this.scene, this.camera); // a plain render unless Phone Viewer
-    } else if (s.screenView === 'sbs') this._renderSideBySide();
+    } else if (SCREEN_STEREO_VIEWS.includes(s.screenView)) this._renderSideBySide();
     else this.renderer.render(this.scene, this.camera);
   }
 

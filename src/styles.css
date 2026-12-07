@@ -80,6 +80,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .eye-sbs { transform-origin: 0 0; }
 .eye-sbs.eye-left { transform: translateX(calc(var(--pop) / 2)) scaleX(0.5); }
 .eye-sbs.eye-right { transform: translateX(calc(50vw - var(--pop) / 2)) scaleX(0.5); }
+/* 3D: SBS (Full): each eye's copy as it is, in its half, cut off at the half's edge */
+.eye-sbsFull { width: 50%; right: auto; overflow: hidden; }
+.eye-sbsFull.eye-left { transform: translateX(calc(var(--pop) / 2)); }
+.eye-sbsFull.eye-right { left: 50%; transform: translateX(calc(var(--pop) / -2)); }
 
 /* the left column (as in 4d-viewer-threejs): Options, then the Debug panel as the next row.
    Each panel keeps the same frame and padding open or closed; closed, only its button shows.
@@ -139,6 +143,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .menu-btn .menu-icon { width: var(--ui-icon); height: var(--ui-icon); flex: none; }
 /* slider items (Options → Speed): the label, then the track, as long in every slider and every project */
 .menu-slider { cursor: default; }
+.menu-slider.disabled { opacity: 0.45; }
+.menu-slider input[type='range']:disabled { cursor: default; }
 .menu-slider input[type='range'] { flex: none; width: calc(120px * var(--text-scale)); margin: 0; accent-color: var(--accent); cursor: pointer; }
 /* a dropdown's choices (Options → Display → View Mode, Background), two to a row beneath its button */
 .menu-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); margin-left: var(--ui-indent); }

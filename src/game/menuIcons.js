@@ -307,6 +307,13 @@ const DRAW = {
     circle(ctx, P, 0.308, 0.427, 0.058, s, { fill: true });
     circle(ctx, P, 0.692, 0.427, 0.058, s, { fill: true });
   },
+  monitorSbsFull(ctx, P, s) {
+    // 3D: SBS (Full): the split screen with a whole, unsqueezed eye in each half
+    DRAW.monitor(ctx, P, s);
+    line(ctx, P, [[0.5, 0.25], [0.5, 0.604]]);
+    circle(ctx, P, 0.308, 0.427, 0.116, s);
+    circle(ctx, P, 0.692, 0.427, 0.116, s);
+  },
   phone(ctx, P, s) {
     roundedRect(ctx, P, 0.281, 0.115, 0.438, 0.77, 0.083, s);
     ctx.stroke();
