@@ -302,9 +302,10 @@ function accessibilityItems(state) {
     volume('sound', 'Sounds', state.soundVolume, 'soundOn', 'soundOff'),
     {
       id: 'textSize',
-      label: `Text Size: ${Math.round(state.textSize * 100)}%`,
+      // (being dragged: the size it'll be, shown here only till it's let go)
+      label: `Text Size: ${Math.round((state.textSizeDragged ?? state.textSize) * 100)}%`,
       icon: 'textSize',
-      slider: { min: TEXT_SIZE.min, max: TEXT_SIZE.max, step: TEXT_SIZE.step, value: state.textSize },
+      slider: { min: TEXT_SIZE.min, max: TEXT_SIZE.max, step: TEXT_SIZE.step, value: state.textSizeDragged ?? state.textSize },
     },
     {
       id: 'speed',

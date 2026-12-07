@@ -732,7 +732,8 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
           step={it.slider.step}
           value={it.slider.value}
           disabled={it.disabled}
-          onChange={(e) => engine._setSlider(it.id, Number(e.target.value))}
+          onChange={(e) => engine._dragSlider(it.id, Number(e.target.value))}
+          onKeyUp={() => it.id === 'textSize' && engine.commitTextSize()}
         />
       </label>
     ) : (

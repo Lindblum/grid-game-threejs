@@ -314,6 +314,7 @@ export class Engine {
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
       textSize: TEXT_SIZE.default, // Options → Accessibility → Text Size: the page UI's text, a multiplier
+      textSizeDragged: null, // ...while its slider's dragged: only its label shows it, till it's let go (dragTextSize)
       graphView: loadGraphView(), // Debug → Graphs: its zoom (popGraph.js GRAPH_VIEW)
       dockTune: loadDockTune(), // Debug → Docking: where XR panels dock on a controller (see DOCK_TUNE)
       controllerGuide: false, // Options → Accessibility → XR Control Guides: XR labels beside the controllers' buttons (_guideTexts)
@@ -2609,6 +2610,37 @@ export class Engine {
     if (v !== this.state.soundVolume) this.setState({ soundVolume: v });
   }
 
+  /**
+   * A slider dragged (a pointer held on it, windowed or in XR) to `value`: as _setSlider, except
+   * Text Size, which only its label shows until it's let go (commitTextSize): the panels growing
+   * under the pointer as it moved would move the slider under it too (as in physics-sandbox-threejs).
+   */
+  _dragSlider(id, value) {
+    if (id !== 'textSize') return this._setSlider(id, value);
+    if (value == null) return;
+    const n = THREE.MathUtils.clamp(Number(value), TEXT_SIZE.min, TEXT_SIZE.max);
+    const v = Math.round(n / TEXT_SIZE.step) * TEXT_SIZE.step;
+    if (this.state.textSizeDragged == null) {
+      // (let go anywhere on the page: the slider may not hear it; in XR, _releaseUi)
+      this._commitOnUp ??= () => this.commitTextSize();
+      window.addEventListener('pointerup', this._commitOnUp);
+      window.addEventListener('pointercancel', this._commitOnUp);
+    }
+    if (v !== this.state.textSizeDragged) this.setState({ textSizeDragged: v });
+  }
+
+  /** Text Size's slider let go: the size it was dragged to takes effect. */
+  commitTextSize() {
+    const v = this.state.textSizeDragged;
+    if (this._commitOnUp) {
+      window.removeEventListener('pointerup', this._commitOnUp);
+      window.removeEventListener('pointercancel', this._commitOnUp);
+    }
+    if (v == null) return;
+    this.setState({ textSizeDragged: null });
+    this.setTextSize(v);
+  }
+
   /** Options → Accessibility → Text Size: scales the page UI's text (styles.css --text-scale), snapped to the slider's steps. */
   setTextSize(multiplier) {
     const n = Number(multiplier);
@@ -4106,6 +4138,7 @@ export class Engine {
     this._sliderDrag = null;
     this._endResize();
     if (slider === 'xrResolution') this._restartXR(); // (let go: the new resolution takes a new session)
+    if (slider === 'textSize') this.commitTextSize(); // (let go: the panels take the new size)
   }
 
   /**
@@ -4174,7 +4207,7 @@ export class Engine {
       if (slider != null) {
         this._sliderDrag = id;
         this._uiPress = hand;
-        this._setSlider(id, slider);
+        this._dragSlider(id, slider);
       } else if (id) this._tabletAction(id);
       return true;
     }
@@ -4183,7 +4216,7 @@ export class Engine {
       if (slider != null) {
         this._sliderDrag = this._menuHover; // hold the trigger to drag
         this._uiPress = hand;
-        this._setSlider(this._menuHover, slider);
+        this._dragSlider(this._menuHover, slider);
       } else this.menuAction(this._menuHover);
       return true;
     }
@@ -4415,7 +4448,7 @@ export class Engine {
         this._tabletHoverUV = hit.uv;
         // dragging a slider (Debug → Docking): follow the ray along its track while the trigger is held
         if (this._sliderDrag && this._tabletHoverId === this._sliderDrag) {
-          this._setSlider(this._sliderDrag, this.debugTablet.sliderValueAt(hit.uv, this._sliderDrag));
+          this._dragSlider(this._sliderDrag, this.debugTablet.sliderValueAt(hit.uv, this._sliderDrag));
         }
         if (this._tabletHoverId === 'toggle') {
           this._tabletHoverId = null;
@@ -4447,7 +4480,7 @@ export class Engine {
           !this.menuPanel.onSliderTrack(hit.uv, this._menuHover)) this._menuHover = null;
         // dragging a slider: follow the ray along its track while the trigger is held
         if (this._sliderDrag && this._menuHover === this._sliderDrag) {
-          this._setSlider(this._sliderDrag, this.menuPanel.sliderValueAt(hit.uv, this._sliderDrag));
+          this._dragSlider(this._sliderDrag, this.menuPanel.sliderValueAt(hit.uv, this._sliderDrag));
         }
         this._menuPanelHover = true;
         return hit;
