@@ -311,7 +311,7 @@ export class Engine {
       smoothRendering: false, // Options → Rendering: Smooth (clusters drawn as merged, smoothed bodies) or Blocky (default)
       cameraSpeed: CAMERA_SPEED.default, // Options → Accessibility → Camera Speed: a multiplier on the camera's turning
       stereoDepth: STEREO_DEPTH.default, // Options → Display (3D views): × the eyes' separation (_stereoEyeSep)
-      stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's depth, × the camera's distance to its target (_setStereoFocus)
+      stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
       textSize: TEXT_SIZE.default, // Options → Accessibility → Text Size: the page UI's text, a multiplier
       graphView: loadGraphView(), // Debug → Graphs: its zoom (popGraph.js GRAPH_VIEW)
@@ -4577,15 +4577,14 @@ export class Engine {
   }
 
   /**
-   * View Mode → 3D: SBS: the eyes converge on the camera's target, so what you're
-   * looking at sits at the screen and the page's UI (a little in front of it) stays in front.
+   * View Mode → 3D: SBS: the eyes converge at Options → Display → 3D Convergence (m): what's
+   * that far away sits at the screen, nearer comes out of it, farther goes behind.
    */
   _setStereoFocus() {
-    // (Convergence: the screen's depth, × the distance to what the camera looks at, which with 1 sits at the screen)
-    this.camera.focus = Math.max(this.camera.near * 2, this.camera.position.distanceTo(this.controls.target) * this.state.stereoConvergence);
+    this.camera.focus = Math.max(this.camera.near * 2, this.state.stereoConvergence);
   }
 
-  /** The 3D views' eye separation (m): Options → Display → Depth × SBS_EYE_SEPARATION (0: flat). */
+  /** The 3D views' eye separation (m): Options → Display → 3D Depth × SBS_EYE_SEPARATION (0: flat). */
   _stereoEyeSep() {
     return SBS_EYE_SEPARATION * this.state.stereoDepth;
   }

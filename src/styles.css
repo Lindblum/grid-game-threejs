@@ -74,8 +74,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 
 /* View Mode → 3D: SBS: the page's UI once per eye, each laid out on the whole window, squeezed
-   into its half and shifted toward the other eye by --pop (0: none: the menus sit at the depth of
-   the camera's target, which the 3D view puts at the screen, so they show no depth of their own) */
+   into its half and shifted toward the other eye by --pop (0: none: the menus sit at the screen's
+   depth, set by Options → Display → 3D Convergence, so they show no depth of their own) */
 .eye { position: absolute; inset: 0; pointer-events: none; --pop: 0px; }
 .eye-sbs { transform-origin: 0 0; }
 .eye-sbs.eye-left { transform: translateX(calc(var(--pop) / 2)) scaleX(0.5); }

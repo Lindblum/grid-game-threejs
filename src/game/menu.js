@@ -42,9 +42,9 @@ export const VOLUME = Object.freeze({ min: 0, max: 1, step: 0.1, default: 1 });
 
 /** Options → Accessibility → Camera Speed: a multiplier on how fast the camera turns (mouse and stick), 10% to 150%. */
 export const CAMERA_SPEED = Object.freeze({ min: 0.1, max: 1.5, step: 0.1, default: 1 });
-/** Options → Display, for the 3D: SBS views: 3D Depth (a multiplier on the eyes' separation: 0 flat) and 3D Convergence (how far the screen's depth sits, × the distance to what the camera looks at). */
+/** Options → Display, for the 3D: SBS views: 3D Depth (a multiplier on the eyes' separation: 0 flat) and 3D Convergence (how far away, in metres, things sit at the screen's depth), as in threejs-ui. */
 export const STEREO_DEPTH = Object.freeze({ min: 0, max: 2, step: 0.1, default: 1 });
-export const STEREO_CONVERGENCE = Object.freeze({ min: 0.5, max: 2, step: 0.05, default: 1 });
+export const STEREO_CONVERGENCE = Object.freeze({ min: 0.5, max: 20, step: 0.5, default: 10 });
 /** Options → Accessibility → Vibration: how strong the controllers' haptics are, 0 (off) to 2 (1: as made). */
 export const VIBRATION = Object.freeze({ min: 0, max: 2, step: 0.1, default: 1 }); // (above 100%: every buzz stronger, up to the controller's most)
 
@@ -237,12 +237,12 @@ function displayItems(state) {
     },
     {
       id: 'stereoConvergence',
-      label: `3D Convergence: ${state.stereoConvergence.toFixed(2)}×`,
+      label: `3D Convergence: ${state.stereoConvergence.toFixed(1)} m`,
       icon: 'stereoConvergence',
       slider: { min: STEREO_CONVERGENCE.min, max: STEREO_CONVERGENCE.max, step: STEREO_CONVERGENCE.step, value: state.stereoConvergence },
       disabled: !stereo,
       title: stereo
-        ? "The distance that sits at the screen's depth, × the camera's distance to what it looks at: nearer comes out of the screen, farther goes behind it"
+        ? "The distance that sits at the screen's depth: nearer comes out of the screen, farther goes behind it"
         : 'Needs a 3D View Mode',
     },
     background(state),
