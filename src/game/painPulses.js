@@ -202,23 +202,41 @@ export class PainPulses {
     this.parent = parent;
     this.textures = {}; // (each style's image, made when first used)
     this.pulses = [];
+    // finished pulses' sprites, by style, for the next ones: disposing their materials let
+    // three.js free the shader, so the next pulse (each Glowy's, every turn) compiled it again
+    this.free = new Map();
+  }
+
+  /** A finished pulse's sprite goes back to the pool (see `free`). */
+  _release(p) {
+    this.parent.remove(p.sprite);
+    let list = this.free.get(p.look);
+    if (!list) this.free.set(p.look, (list = []));
+    list.push(p.sprite);
   }
 
   /** Starts a pulse of `kind` (PULSE_COLORS) on creature block `block`, at scene time `now` (ms), in `style` (PULSE_STYLES). */
   spawn(world, block, kind, now, style = PULSE_STYLE) {
     // `style`: a PULSE_STYLES name, or a style object (pulseStyleFrom: its image made once, kept on it)
     const look = typeof style === 'object' ? style : PULSE_STYLES[style] ?? PULSE_STYLES[PULSE_STYLE];
-    const options = {
-      color: PULSE_COLORS[kind] ?? PULSE_COLORS.hurt, transparent: true, opacity: 0,
-      depthWrite: false, // (normal blending: the glow keeps its own colour over any block)
-    };
-    const material = look.ripple
-      ? rippleMaterial(look, options) // (drawn by the GPU as it plays)
-      : new THREE.SpriteMaterial({ ...options, map: (this.textures[style] ??= pulseTexture(look.paint)) });
-    const sprite = new THREE.Sprite(material);
-    sprite.name = 'pain-pulse';
-    sprite.renderOrder = 3; // (after the see-through passes)
-    sprite.raycast = () => { };
+    const color = PULSE_COLORS[kind] ?? PULSE_COLORS.hurt;
+    let sprite = this.free.get(look)?.pop();
+    if (sprite) {
+      sprite.material.color.set(color);
+      sprite.material.opacity = 0;
+    } else {
+      const options = {
+        color, transparent: true, opacity: 0,
+        depthWrite: false, // (normal blending: the glow keeps its own colour over any block)
+      };
+      const material = look.ripple
+        ? rippleMaterial(look, options) // (drawn by the GPU as it plays)
+        : new THREE.SpriteMaterial({ ...options, map: (this.textures[style] ??= pulseTexture(look.paint)) });
+      sprite = new THREE.Sprite(material);
+      sprite.name = 'pain-pulse';
+      sprite.renderOrder = 3; // (after the see-through passes)
+      sprite.raycast = () => { };
+    }
     world.renderedPosition(block, now, sprite.position);
     this.parent.add(sprite);
     this.pulses.push({ sprite, block, t0: now, look });
@@ -231,8 +249,7 @@ export class PainPulses {
     this.pulses = this.pulses.filter((p) => {
       const t = (now - p.t0) / (p.look.ms ?? PULSE_MS);
       if (t >= 1 || t < 0) {
-        this.parent.remove(p.sprite);
-        p.sprite.material.dispose();
+        this._release(p);
         return false;
       }
       if (world.get(p.block.x, p.block.y, p.block.z) === p.block) world.renderedPosition(p.block, now, p.at ??= new THREE.Vector3());
@@ -250,10 +267,7 @@ export class PainPulses {
   }
 
   clear() {
-    for (const p of this.pulses) {
-      this.parent.remove(p.sprite);
-      p.sprite.material.dispose();
-    }
+    for (const p of this.pulses) this._release(p);
     this.pulses = [];
   }
 }

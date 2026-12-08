@@ -282,11 +282,12 @@ export class World {
   }
 
   /** Block `block`'s instance matrix (where and how big it's drawn): `m` places it in lattice units, drawn in cm. */
-  _setMatrix(block, m) {
+  _setMatrix(block, m, settled = false) {
     const e = m.elements;
     toCm(e[12], e[13], e[14], _t);
     e[12] = _t.x, e[13] = _t.y, e[14] = _t.z;
     block.batch.mesh.setMatrixAt(block.index, m);
+    block.batch.touchMatrix(block.index, settled); // (sent before the next frame: BlockBatch.flushMatrices)
   }
 
   /** Block `block`'s per-instance style attribute (style, seed, face mask / tint, AO mask; read at b.index). */
@@ -1397,20 +1398,24 @@ export class World {
     this.eyes.update(now, (creature, out) => this.renderedPosition(creature, now, out), { turn: this.turn, flapSeconds: this.stepSeconds * 0.5, stepSeconds: this.stepSeconds, sizeOf: (creature) => this.drawnScale(creature, now) });
     this._updateFacings(now); // (creatures turning: their facing sweeps round, for the shader)
     this.clusterBodies.update(this, now);
-    if (!this.anims.size && !this.vanishing.size && !this.appearing.size) return;
-    for (const [k, a] of this.anims) {
-      const b = this.blocks.get(k);
-      if (!b) {
-        this.anims.delete(k);
-        continue;
+    if (this.anims.size || this.vanishing.size || this.appearing.size) {
+      for (const [k, a] of this.anims) {
+        const b = this.blocks.get(k);
+        if (!b) {
+          this.anims.delete(k);
+          continue;
+        }
+        const done = now - a.t0 >= a.dur;
+        this._slidePosition(b, now, p);
+        this._setMatrix(b, _m.makeTranslation(p.x, p.y, p.z), done);
+        if (done) this.anims.delete(k);
       }
-      this._slidePosition(b, now, p);
-      this._setMatrix(b, _m.makeTranslation(p.x, p.y, p.z));
-      if (now - a.t0 >= a.dur) this.anims.delete(k);
+      this._updateVanishing(now);
+      this._updateAppearing(now);
     }
-    this._updateVanishing(now);
-    this._updateAppearing(now);
-    this._dirty();
+    // only the moved blocks' matrices go up (every buffer of every batch did, each frame, while
+    // anything slid: about 6 MB a frame in a big world)
+    for (const batch of this._batchList) batch.flushMatrices();
   }
 
   /**
@@ -1544,14 +1549,13 @@ export class World {
       const e = t * t * (3 - 2 * t); // smoothstep ease in/out
       pos.set(b.x, b.y, b.z).sub(a.from).multiplyScalar(e).add(a.from);
       scale.setScalar(Math.max(e, 1e-4));
-      this._setMatrix(b, _m.compose(pos, noRot, scale));
+      this._setMatrix(b, _m.compose(pos, noRot, scale), t >= 1);
       if (t >= 1) {
         this.appearing.delete(b);
         this._logChange(b.x, b.y, b.z); // grown in: it joins its cluster body
         this._changed();
       }
     }
-    for (const batch of this._batchList) batch.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**

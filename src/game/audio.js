@@ -436,6 +436,11 @@ export function beginTurnSounds() {
   turnSounds = new Map();
 }
 
+/** A turn dropped half way (New / Load): the sounds it collected don't play. */
+export function cancelTurnSounds() {
+  turnSounds = null;
+}
+
 /**
  * The turn logic is done: each sound collected n times plays n times (at most TURN_SOUND_CAP:
  * the nearest ones) over the next `turnSeconds`, one every turnSeconds / n (the first straight

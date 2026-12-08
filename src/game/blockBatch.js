@@ -11,6 +11,11 @@ const _c = new THREE.Color();
 /** Per-instance attributes a batch keeps, and their sizes (see World and the block shader). */
 const INSTANCE_ATTRIBUTES = { blockStyle: 4, blockMerged: 1, blockSmooth: 1, blockSeeThrough: 1, blockTexOrigin: 3 };
 
+/** flushMatrices: touched instances this close (or closer) go up as one stretch… */
+const MERGE_GAP = 32;
+/** …and past this many stretches the whole matrix buffer goes up instead. */
+const MAX_RANGES = 64;
+
 /**
  * Draws geometry `g` twice, each draw its own group: first with material 0 (a depth-only
  * pre-pass), then material 1. Within one object three.js draws the groups in order (they tie in
@@ -39,6 +44,9 @@ export class BlockBatch {
     this.name = name;
     this.renderOrder = renderOrder;
     this.blocks = []; // instance index -> block
+    this._touched = []; // instances whose matrix changed since the last flushMatrices
+    this._settled = false; // an animation ended: the bounds are redone
+    this._full = false; // dirty() since the last flushMatrices: every buffer goes up whole
     this.capacity = 0;
     this.mesh = null;
     this.depthMesh = null; // a depth prepass (material.userData.depthMaterial: blocks.js transparency 'prepass'), drawn just before
@@ -161,8 +169,62 @@ export class BlockBatch {
     return this.geometry.getAttribute(name);
   }
 
+  /**
+   * Instance `index`'s matrix changed (a slide, a block growing in or shrinking away): only the
+   * stretches of the matrix buffer holding such instances are sent (flushMatrices), not every
+   * buffer of the batch. `settled`: its animation ended, so the bounds (picking) are redone.
+   */
+  touchMatrix(index, settled = false) {
+    this._touched.push(index);
+    if (settled) this._settled = true;
+  }
+
+  /**
+   * Sends the matrices touched since the last call (touchMatrix), as few stretches as cover them
+   * (nearby ones merged); called once per frame, before drawing. After a dirty() the whole buffer
+   * goes up anyway.
+   */
+  flushMatrices() {
+    const touched = this._touched;
+    if (!touched.length && !this._settled) return void (this._full = false);
+    if (this._settled) {
+      this.mesh.boundingSphere = null;
+      this.mesh.boundingBox = null;
+      this._settled = false;
+    }
+    const attr = this.mesh.instanceMatrix;
+    if (this._full) {
+      // dirty() since the last flush: it all goes up whole (again, if a frame drew it meanwhile)
+      this._full = false;
+      touched.length = 0;
+      attr.clearUpdateRanges();
+      attr.needsUpdate = true;
+      return;
+    }
+    if (!touched.length) return;
+    touched.sort((a, b) => a - b);
+    const ranges = [];
+    let start = touched[0], end = start;
+    for (let i = 1; i < touched.length; i++) {
+      const k = touched[i];
+      if (k - end > MERGE_GAP) {
+        ranges.push(start, end);
+        start = k;
+      }
+      end = k;
+    }
+    ranges.push(start, end);
+    touched.length = 0;
+    attr.needsUpdate = true;
+    // scattered all over (or stretches piling up unsent, the mesh not drawn): the whole buffer at once
+    if (ranges.length / 2 + attr.updateRanges.length > MAX_RANGES) return void attr.clearUpdateRanges();
+    for (let i = 0; i < ranges.length; i += 2) attr.addUpdateRange(ranges[i] * 16, (ranges[i + 1] - ranges[i] + 1) * 16);
+  }
+
   /** Marks the instance data for upload, and the bounds for recomputing (picking). */
   dirty() {
+    this._full = true;
+    this.mesh.instanceMatrix.clearUpdateRanges(); // (all of it)
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     for (const name of Object.keys(INSTANCE_ATTRIBUTES)) this.geometry.getAttribute(name).needsUpdate = true;

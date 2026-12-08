@@ -155,18 +155,22 @@ function groupUpTo(world, start, include, seen, big) {
     for (const g of group) big.add(g);
     return null;
   };
+  const dirs = NEIGHBOR_DIRS, blocks = world.blocks;
+  // false: held up (a neighbour from a big piece, or past the cap)
+  const visit = (n) => {
+    if (!n || local.has(n) || !include(n)) return true;
+    if (big.has(n)) return false;
+    local.add(n);
+    group.push(n);
+    return group.length <= ANCHOR_CAP;
+  };
   for (let i = 0; i < group.length; i++) {
     const b = group[i];
-    const next = [];
-    for (const [dx, dy, dz] of NEIGHBOR_DIRS) next.push(world.blocks.get(cellKey(b.x + dx, b.y + dy, b.z + dz)));
-    if (b.chain != null) next.push(...(world.squirmyOf?.get(b)?.segments ?? []));
-    for (const n of next) {
-      if (!n || local.has(n) || !include(n)) continue;
-      if (big.has(n)) return held();
-      local.add(n);
-      group.push(n);
-      if (group.length > ANCHOR_CAP) return held();
+    for (let j = 0; j < dirs.length; j++) {
+      const d = dirs[j];
+      if (!visit(blocks.get(cellKey(b.x + d[0], b.y + d[1], b.z + d[2])))) return held();
     }
+    if (b.chain != null) for (const n of world.squirmyOf?.get(b)?.segments ?? []) if (!visit(n)) return held();
   }
   for (const g of group) seen.add(g);
   return group;
@@ -217,9 +221,13 @@ function stillJoined(world, x, y, z, around, include) {
 function changedSeeds(world, rule, include, resting, everyNear = false) {
   const seeds = new Set();
   const log = world.changeLog;
+  const looked = new Set(); // (a cell is often in the log more than once: a move logs both ends, and blocks move on)
   for (let i = world.idleMarks[rule] ?? 0; i < log.length; i += 3) {
     const x = log[i], y = log[i + 1], z = log[i + 2];
-    const here = world.blocks.get(cellKey(x, y, z));
+    const key = cellKey(x, y, z);
+    if (looked.has(key)) continue; // (what's decided reads the world as it is now: once is enough)
+    looked.add(key);
+    const here = world.blocks.get(key);
     const around = [];
     for (const [dx, dy, dz] of NEIGHBOR_DIRS) {
       const n = world.blocks.get(cellKey(x + dx, y + dy, z + dz));
@@ -1078,6 +1086,42 @@ const SINKABLE_TYPES = BLOCK_TYPES.filter((t) => t.sinkable).map((t) => t.id);
 const SINKABLE_SET = new Set(SINKABLE_TYPES);
 
 /**
+ * stepSink: the cluster of non-creature block `start`, as World.clusterOf gives it (same order),
+ * or null as soon as it can't sink whichever way "down" turns out to be: for every direction,
+ * some block of it has something beyond other than Water free to rise (or one of it moved this
+ * turn, or is on its way out). A big Dirt or Stone mass touching Water is ruled out a few blocks
+ * in, rather than walked whole every turn. Every block looked at goes into `done` (the cluster
+ * is ruled out either way).
+ */
+function sinkingCluster(world, start, skip, moved, done) {
+  const dirs = NEIGHBOR_DIRS;
+  const open = dirs.map(() => true);
+  let left = dirs.length;
+  const seen = new Set([start]);
+  const list = [start];
+  done.add(start);
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (skip.has(b) || moved.has(b) || b.vanishing) return null;
+    for (let j = 0; j < dirs.length; j++) {
+      const [dx, dy, dz] = dirs[j];
+      const n = world.blocks.get(cellKey(b.x + dx, b.y + dy, b.z + dz));
+      if (n && n.type === start.type) {
+        if (!seen.has(n)) {
+          seen.add(n);
+          done.add(n);
+          list.push(n);
+        }
+      } else if (open[j] && !(n && n.type === BLOCK.WATER && !n.vanishing && !skip.has(n) && !moved.has(n))) {
+        open[j] = false; // (this way, it can't go)
+        if (--left === 0) return null;
+      }
+    }
+  }
+  return list;
+}
+
+/**
  * Sinking, every turn: a cluster of a sinkable type (a Crawly on its own) that touches no
  * block it can walk on, and whose every cell beneath it (one step toward the origin, the
  * way things fall) holds Water, swaps places with that Water: the cluster moves down a step
@@ -1086,6 +1130,8 @@ const SINKABLE_SET = new Set(SINKABLE_TYPES);
  * of moved blocks.
  */
 export function stepSink(world, skip = new Set()) {
+  // (most of the time goes on big Dirt and Stone masses touching Water: sinkingCluster rules
+  // them out after a few blocks)
   const moved = new Set();
   const done = new Set();
   // only a cluster touching Water can sink into it: start from the Water side (far fewer blocks
@@ -1101,7 +1147,9 @@ export function stepSink(world, skip = new Set()) {
   for (const type of SINKABLE_TYPES) {
     for (const start of starts) {
       if (start.type !== type || done.has(start) || world.blocks.get(cellKey(start.x, start.y, start.z)) !== start) continue; // (gone, or moved, since)
-      const cluster = world.clusterOf(start);
+      const creature = isCreature(start.type) || start.segmentOf || start.segments?.length;
+      const cluster = creature ? world.clusterOf(start) : sinkingCluster(world, start, skip, moved, done);
+      if (!cluster) continue;
       for (const b of cluster) done.add(b);
       if (cluster.some((block) => skip.has(block) || moved.has(block) || block.vanishing || canFly(block))) continue;
       // holding on to something it can walk on: it doesn't sink (its own body doesn't count:

@@ -23,7 +23,7 @@ import { ENERGY_BLUE, createTouchBallMaterial, touchBallTime } from './touchBall
 import {
   playPlace, playDelete, playTick, playResume, playPause, playLoad, playSave, playError, unlockAudio, setSoundVolume,
   playReady, playGo, playSfx, playWait, playAssign, playCreatureDone, playCreatureDeath,
-  setListener, beginTurnSounds, endTurnSounds, setMusicLevel, MUSIC_LEVEL,
+  setListener, beginTurnSounds, endTurnSounds, cancelTurnSounds, setMusicLevel, MUSIC_LEVEL,
 } from './audio.js';
 import { RightHudPanel, MenuPanel, DebugPanel, ViewPanel } from './xrPanels.js';
 import { debugModel, DOCK_TUNE } from './debugModel.js';
@@ -39,6 +39,8 @@ const WAKE_FRAMES = 30;
 const CM = 0.01; // world units are metres; lattice units are cm
 const FPS_WINDOW_MS = 500; // Debug → Performance: FPS is averaged over this long
 const COUNTDOWN_SECONDS = 3; // the page, New and Load all start with a T -3 … 0 countdown before play
+/** A turn's phases run until this much time (ms) has gone in a frame; the rest go on next frame (_continueTurn). */
+const TURN_SLICE_MS = 6;
 const XR_RAY_LENGTH = 1.0; // 1 m
 /** XR grab: a dropped creature slides from the hand into its cells over this long (s). */
 const DROP_SLIDE_S = 0.15;
@@ -2489,6 +2491,10 @@ export class Engine {
 
   /** New / Load: back to the T -3 … 0 countdown (tools and the simulation wait for it, like on page load). */
   _resetClock() {
+    if (this._pendingTurn) {
+      this._pendingTurn = null; // (a turn of the world being replaced: dropped, sounds and all)
+      cancelTurnSounds();
+    }
     this._clock = 0;
     this._resumeTime = 0; // Load: the saved game time, taken up when the countdown ends
     this.setState({ gameTime: -COUNTDOWN_SECONDS });
@@ -2702,6 +2708,7 @@ export class Engine {
   }
 
   _advanceClock(dt) {
+    this._continueTurn(); // (a turn spread over frames: its next phases)
     const s = this.state;
     if (s.screen !== 'playing' || s.paused) return;
     // the countdown ticks at the 1x pace when Speed is 0x (else it would never start)
@@ -2721,20 +2728,46 @@ export class Engine {
         }
       }
       else {
-        const t0 = performance.now();
+        this._continueTurn(Infinity); // (the last one, if it's still going: done first)
         beginTurnSounds(); // the turn's sounds are collected…
-        try {
-          this._turn(turn);
-        } finally {
-          endTurnSounds(turnLength); // …then each plays as often as it happened, spread over the turn
-        }
-        this.turnMs = performance.now() - t0; // Debug → Performance
+        this._pendingTurn = { steps: this._turn(turn), length: turnLength, ms: 0 };
+        this._continueTurn();
       }
     }
   }
 
-  /** Everything that happens once per turn (`turn` = 1, 2, 3… since New / Load). */
-  _turn(turn) {
+  /**
+   * Runs the turn under way (_turn) on, a phase at a time, until it's done or `budgetMs` has gone
+   * by: a long turn is spread over the next frames rather than holding one up (the pause at each
+   * turn), a quick one is done in its frame as before.
+   */
+  _continueTurn(budgetMs = TURN_SLICE_MS) {
+    const p = this._pendingTurn;
+    if (!p) return;
+    const t0 = performance.now();
+    let done = false;
+    try {
+      do done = p.steps.next().done;
+      while (!done && performance.now() - t0 < budgetMs);
+    } catch (e) {
+      done = true;
+      throw e;
+    } finally {
+      p.ms += performance.now() - t0;
+      if (done) {
+        this._pendingTurn = null;
+        endTurnSounds(p.length); // …then each plays as often as it happened, spread over the turn
+        this.turnMs = p.ms; // Debug → Performance
+      }
+    }
+  }
+
+  /**
+   * Everything that happens once per turn (`turn` = 1, 2, 3… since New / Load): a generator, one
+   * phase per step (_continueTurn), each leaving the world whole, so the turn can stop between any
+   * two for a frame.
+   */
+  *_turn(turn) {
     // each phase is timed (Debug → Performance: the slowest; turnPhases: all of them, ms)
     const phases = (this.turnPhases = {});
     const timed = (name, fn) => {
@@ -2746,26 +2779,46 @@ export class Engine {
     const w = this.world;
     w.turn = turn; // moves this turn are stamped with it (Water settling)
     timed('changeLog', () => w.trimChangeLog()); // the change log only needs to reach back to the oldest stuck rule
+    yield;
     timed('buffs', () => w.tickBuffs()); // buffs count down a turn (and wear off)
+    yield;
     const moved = timed('groups', () => stepGroups(w)); // detached groups fall toward the origin first…
+    yield;
     timed('water', () => { for (const m of stepWater(w, moved)) moved.add(m); }); // …then Water flows…
+    yield;
     timed('mush', () => { for (const m of stepMush(w, moved)) moved.add(m); }); // …Glop, Slop and Plop now and then ooze down like it…
+    yield;
     timed('sink', () => { for (const m of stepSink(w, moved)) moved.add(m); }); // …sinkable creatures (Crawlies) sink through Water…
+    yield;
     timed('fog', () => { for (const m of stepFog(w, moved)) moved.add(m); }); // …Fog clusters settle down, whole…
+    yield;
     timed('nimbusDrift', () => { for (const m of stepNimbusDrift(w, moved)) moved.add(m); }); // …Nimbus clouds drift west…
+    yield;
     timed('needs', () => stepNeeds(w)); // …critters get hunger and thirst pangs (with nothing left to lose: hurt, and maybe die)…
+    yield;
     timed('flight', () => stepFlight(w)); // …flyers in the air tire (worn out, they fall), and rest once they land…
+    yield;
     for (const g of w.ofType(BLOCK.GLOWY)) if (!g.segmentOf) this.painPulses.spawn(w, g, 'glow', w.time); // (each Glowy pulses light green)
     timed('creatures', () => stepSoloCreatures(w, moved)); // …then one-block creatures (one that just fell with its group waits)…
+    yield;
     timed('squirmies', () => stepSquirmies(w, moved)); // …and Squirmies crawl as chains, head first…
+    yield;
     timed('sight', () => stepSight(w)); // …and every creature clears the Fog it can see (it shrinks away, then goes)…
+    yield;
     timed('digest', () => w.digest()); // …what creatures swallowed moves a block along their bodies…
+    yield;
     timed('eggs', () => stepEggs(w)); // …Eggs count down, and hatch…
+    yield;
     timed('wood', () => stepWood(w, turn)); // …then watered trees grow Wood (or Berries)…
+    yield;
     timed('dirt', () => stepDirt(w, turn)); // …then Dirt soaks up leftover settled Water and turns to Moss (Plop: to Wood)…
+    yield;
     if (this.state.rain) timed('rain', () => stepRain(w, turn)); // …a raindrop appears far out now and then (Options → Rain)…
+    yield;
     timed('nimbus', () => stepNimbus(w, turn)); // …and every 3rd turn each Nimbus may rain one Water below it
+    yield;
     timed('count', () => this._syncCount()); // rain, Nimbus and growth add blocks: keep the HUD's count (and diameter) current
+    yield;
     this.popHistory.record(turn, w); // (Debug → Graphs)
     if (this.targetHL.visible) this._pulseTarget(); // Select tool: a turn tick on the pointed-at target…
     this._pulseGuideDots(); // …and on the Direction Guides' dots
