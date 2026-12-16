@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<style>g{stroke:#000}@media (prefers-color-scheme:dark){g{stroke:#fff}}</style>
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="32,5 51.09,12.91 59,32 51.09,51.09 32,59 12.91,51.09 5,32 12.91,12.91"/>
+<rect x="22" y="22" width="20" height="20"/>
+<path d="M22 22L12.91 12.91M42 22L51.09 12.91M42 42L51.09 51.09M22 42L12.91 51.09"/>
+</g>
+</svg>

@@ -118,13 +118,29 @@ uniform highp sampler3D uNoiseTex;
 #define FINE(x) (x)
 #define FBM_OCTAVES 4
 #endif
-// 3D Perlin noise, ~[-1, 1]; one lattice cell per unit of p
-float perlin3(vec3 p) {
-  return texture(uNoiseTex, p * ${(1 / PERLIN_PERIOD).toFixed(6)}).r * 2.0 - 1.0;
+// 3D Perlin noise, ~[-1, 1]; one lattice cell per unit of p. Band-limited: as its cells near
+// pixel size it fades to its mean (0), where mipmaps alone leave pixel-sized speckle (and the
+// bump mapping's screen derivatives make what's left look grainy and blocky). fadeFrom /
+// fadeTo: footprints (cells per pixel) where the fade starts and where it's gone.
+float bandPerlin3(vec3 p, float fadeFrom, float fadeTo) {
+  float cellsPerPixel = max(length(dFdx(p)), length(dFdy(p))); // (the pixel's footprint, in cells)
+  float keep = 1.0 - smoothstep(fadeFrom, fadeTo, cellsPerPixel);
+  if (keep <= 0.0) return 0.0;
+  return (texture(uNoiseTex, p * ${(1 / PERLIN_PERIOD).toFixed(6)}).r * 2.0 - 1.0) * keep;
 }
+// patterns and grain: fade only near the pixel limit, so they stay crisp at any normal distance
+float perlin3(vec3 p) { return bandPerlin3(p, 0.25, 0.5); }
+// the finest detail (FINE: pores, specks, fuzz, roughness): thresholded and bump mapped, it
+// sparkles while still a few pixels across, so it fades sooner
+float finePerlin3(vec3 p) { return bandPerlin3(p, 0.12, 0.3); }
 float perlinFbm(vec3 p) {
   float s = 0.0, a = 0.5;
   for (int k = 0; k < FBM_OCTAVES; k++) { s += a * perlin3(p); p = p * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+float finePerlinFbm(vec3 p) {
+  float s = 0.0, a = 0.5;
+  for (int k = 0; k < FBM_OCTAVES; k++) { s += a * finePerlin3(p); p = p * 2.03 + 17.1; a *= 0.5; }
   return s;
 }
 // 3D Voronoi: x = distance to the border between the two nearest cells,
@@ -843,11 +859,11 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 drift = vec3(uTime * 0.05, uTime * 0.02, -uTime * 0.035);
           vec3 q = vNoisePos + drift;
           float billow = perlinFbm(q * 1.1);
-          float puffs = abs(perlin3(q * 2.4)) * 0.5 + abs(perlin3(q * 5.1 + 3.7)) * 0.3 + FINE(abs(perlin3(q * 10.7 + 8.1)) * 0.2);
+          float puffs = abs(perlin3(q * 2.4)) * 0.5 + abs(perlin3(q * 5.1 + 3.7)) * 0.3 + FINE(abs(finePerlin3(q * 10.7 + 8.1)) * 0.2);
           // puffy shape: the normal (out from the centre, a soft ball) is bent by 3D noise at two
           // sizes, so light breaks up into rounded puffs; Nimbus is lumpier still
           vec3 lump = vec3(perlin3(q * 2.1 + 1.3), perlin3(q * 2.1 + 6.1), perlin3(q * 2.1 + 12.9));
-          vec3 lump2 = vec3(FINE(perlin3(q * 4.6 + 2.2)), FINE(perlin3(q * 4.6 + 8.4)), FINE(perlin3(q * 4.6 + 15.1)));
+          vec3 lump2 = vec3(FINE(finePerlin3(q * 4.6 + 2.2)), FINE(finePerlin3(q * 4.6 + 8.4)), FINE(finePerlin3(q * 4.6 + 15.1)));
           float isNimbus = vStyle > ${(BLOCK_STYLE.nimbus - 0.5).toFixed(1)} ? 1.0 : 0.0;
           cloudNormal = normalize(BODY_DIR + mix(0.6, 0.9, isNimbus) * lump + mix(0.3, 0.4, isNimbus) * lump2
                                   + 0.25 * isNimbus * normalize(vLocalNormal));
@@ -888,7 +904,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           // of thin grooves in their own directions (a plane through the gem meets a
           // face in a straight line), broken into short random runs by noise; each scratch is
           // slightly frosted. Grooves thinner than a pixel fade out instead of shimmering.
-          float grain = FINE(perlin3(vNoisePos * 38.0) * 0.6 + perlin3(vNoisePos * 83.0 + 5.1) * 0.4);
+          float grain = FINE(finePerlin3(vNoisePos * 38.0) * 0.6 + finePerlin3(vNoisePos * 83.0 + 5.1) * 0.4);
           float scratch = 0.0;
           #ifndef SIMPLE_MATERIALS
           for (int k = 0; k < 3; k++) {
@@ -926,12 +942,12 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           // Dirt
           vec3 p = vNoisePos;
           float clumps = perlinFbm(p * 2.2);                 // large damp/dry patches
-          float grain = perlin3(p * 14.0) * 0.6 + perlin3(p * 31.0) * 0.4; // fine soil grain
+          float grain = perlin3(p * 14.0) * 0.6 + finePerlin3(p * 31.0) * 0.4; // fine soil grain (the finer half as fine as pores: Dirt's pattern scale doubles it)
           // grain, as in Wood and Moss: pores (dark flecks from thresholded fine noise),
           // speckle, and a noise roughness
-          float pore = FINE(smoothstep(0.3, 0.75, perlin3(p * 70.0 + 5.3)));
-          float speck = FINE(perlin3(p * 55.0 + 1.9));
-          float rough = FINE(perlinFbm(p * 6.0 + 7.2));
+          float pore = FINE(smoothstep(0.3, 0.75, finePerlin3(p * 70.0 + 5.3)));
+          float speck = FINE(finePerlin3(p * 55.0 + 1.9));
+          float rough = FINE(finePerlinFbm(p * 6.0 + 7.2));
           // brown over dark brown: blend the instance colour with a darker, warmer shade
           float t = smoothstep(-0.35, 0.35, clumps * 1.2 + grain * 0.35);
           vec3 base = diffuseColor.rgb;
@@ -953,17 +969,17 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 warp = vec3(perlin3(p * 2.3), perlin3(p * 2.3 + 5.2), perlin3(p * 2.3 + 9.7));
           // second, higher-frequency warp octave adds small zig-zags along each fracture; it
           // fades out once its ~1 mm wiggles get close to pixel size, where they'd only alias
-          vec3 jag = vec3(FINE(perlin3(p * 9.0 + 3.1)), FINE(perlin3(p * 9.0 + 7.4)), FINE(perlin3(p * 9.0 + 12.6)));
+          vec3 jag = vec3(FINE(finePerlin3(p * 9.0 + 3.1)), FINE(finePerlin3(p * 9.0 + 7.4)), FINE(finePerlin3(p * 9.0 + 12.6)));
           float jagAmt = FINE(0.12 * (1.0 - smoothstep(0.02, 0.06, px)));
           vec2 vor = voronoi3(p * 1.7 + warp * 0.5 + jag * jagAmt);
           float cellShade = vor.y;                           // per-slab brightness
           float mottle = perlinFbm(p * 4.0);                 // mineral mottling inside slabs
-          float speck = FINE(perlin3(p * 28.0));             // fine grain
+          float speck = FINE(finePerlin3(p * 28.0));             // fine grain
           // grain, as in Wood and Moss: pores (dark flecks from thresholded fine noise), a finer
           // speckle, and a noise roughness
-          float pore = FINE(smoothstep(0.35, 0.8, perlin3(p * 70.0 + 3.7)));
-          float fleck = FINE(perlin3(p * 55.0 + 6.6));
-          float rough = FINE(perlinFbm(p * 6.0 + 2.2));
+          float pore = FINE(smoothstep(0.35, 0.8, finePerlin3(p * 70.0 + 3.7)));
+          float fleck = FINE(finePerlin3(p * 55.0 + 6.6));
+          float rough = FINE(finePerlinFbm(p * 6.0 + 2.2));
           vec3 base = diffuseColor.rgb;
           vec3 col = base * (0.78 + 0.34 * cellShade);
           col *= vec3(1.0 + 0.04 * (cellShade - 0.5), 1.0, 1.0 - 0.04 * (cellShade - 0.5)); // slight warm/cool shift
@@ -991,12 +1007,12 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float dome = smoothstep(0.0, 0.35, vor.x);         // rounded top, low at the cell borders
           // Perlin coverage: where moss grows vs. bare soil
           float cover = smoothstep(-0.2, 0.15, perlinFbm(p * 1.6) + 0.12);
-          float fuzz = FINE(perlin3(p * 24.0) * 0.4 + perlin3(p * 48.0) * 0.35 + perlin3(p * 96.0) * 0.25); // fibrous strands
+          float fuzz = FINE(finePerlin3(p * 24.0) * 0.4 + finePerlin3(p * 48.0) * 0.35 + finePerlin3(p * 96.0) * 0.25); // fibrous strands
           // grain, as in Wood: pores (dark flecks from thresholded fine noise), speckle, and a
           // noise roughness that breaks up the cushion tops
-          float pore = FINE(smoothstep(0.3, 0.75, perlin3(p * 70.0 + 2.9)));
-          float speck = FINE(perlin3(p * 55.0 + 8.1));
-          float rough = FINE(perlinFbm(p * 6.0 + 4.4));
+          float pore = FINE(smoothstep(0.3, 0.75, finePerlin3(p * 70.0 + 2.9)));
+          float speck = FINE(finePerlin3(p * 55.0 + 8.1));
+          float rough = FINE(finePerlinFbm(p * 6.0 + 4.4));
           // green over dark brown: soil shows in bare patches, and only faintly in the thin
           // gaps between cushions
           float gap = 1.0 - smoothstep(0.0, 0.04, vor.x + fuzz * 0.02);
@@ -1041,7 +1057,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float seed = 1.0 - smoothstep(seedR - afw, seedR + afw, r);
           float pit = (1.0 - smoothstep(seedR, 0.32, r)) * (1.0 - seed);
           vec3 base = diffuseColor.rgb;
-          float mottle = perlin3(vNoisePos * 1.6 + 1.7) * 0.6 + FINE(perlin3(vNoisePos * 4.3 + 4.2) * 0.4);
+          float mottle = perlin3(vNoisePos * 1.6 + 1.7) * 0.6 + FINE(finePerlin3(vNoisePos * 4.3 + 4.2) * 0.4);
           vec3 red = base * (0.92 + 0.28 * mottle);
           red *= mix(1.0, 0.55, pit);                                   // shadowed pit around each seed
           vec3 seedCol = mix(COLOR2, COLOR2 * vec3(2.2727, 1.4348, 2.0), sh.z); // deep to yellowish green
@@ -1062,7 +1078,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           int fc = FACING_CODE;
           vec3 fwd = fc >= 0 ? facingDir(fc) : vec3(0.0, 1.0, 0.0);
           vec3 p = vNoisePos;
-          float fibre = FINE(perlin3(p * 34.0) * 0.55 + perlin3(p * 71.0 + 3.1) * 0.45); // the nap
+          float fibre = FINE(finePerlin3(p * 34.0) * 0.55 + finePerlin3(p * 71.0 + 3.1) * 0.45); // the nap
           float tuft = perlin3(p * 16.0 + 2.3);                                           // little tufts…
           float clump = perlin3(p * 7.0 + 7.7);                                           // …in bigger clumps
           // along the body (cm from the block's centre), wobbled by the fur, in bands ~0.8 cm apart
@@ -1132,15 +1148,15 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float late = smoothstep(0.55, 0.9, ring) * (1.0 - smoothstep(0.9, 1.0, ring));
           late = mix(late, 0.2, clamp(rfw * 2.0 - 0.5, 0.0, 1.0));
           // grain: long fibres at two scales, fine pores (dark flecks along the grain), speckle
-          float fibre = perlin3(q * vec3(16.0, 1.0, 16.0)) * 0.5 + FINE(perlin3(q * vec3(40.0, 2.5, 40.0)) * 0.5);
-          float pore = FINE(smoothstep(0.35, 0.75, perlin3(q * vec3(70.0, 5.0, 70.0))));
-          float speck = FINE(perlin3(q * 55.0));
+          float fibre = perlin3(q * vec3(16.0, 1.0, 16.0)) * 0.5 + FINE(finePerlin3(q * vec3(40.0, 2.5, 40.0)) * 0.5);
+          float pore = FINE(smoothstep(0.35, 0.75, finePerlin3(q * vec3(70.0, 5.0, 70.0))));
+          float speck = FINE(finePerlin3(q * 55.0));
           // bark, on the sides (fades out on faces that point along the trunk)
           float side = smoothstep(0.35, 0.8, 1.0 - abs(normalize(vLocalNormal).y));
           vec3 bq = q * vec3(2.4, 0.7, 2.4) + vec3(perlin3(q * 1.7), 0.0, perlin3(q * 1.7 + 3.3)) * 0.35;
           vec2 plates = voronoi3(bq);                             // x: distance to a crack, y: plate id
           float crack = 1.0 - smoothstep(0.01, 0.06, plates.x);   // 1 in a crack (thin)
-          float rough = FINE(perlinFbm(q * vec3(6.0, 2.0, 6.0)));
+          float rough = FINE(finePerlinFbm(q * vec3(6.0, 2.0, 6.0)));
           vec3 base = diffuseColor.rgb;
           vec3 col = mix(base * 1.08, base * vec3(0.5, 0.4, 0.32), late * 0.85);
           col *= 1.0 + 0.32 * fibre;
@@ -1219,7 +1235,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec3 p = vNoisePos;
           float blot = perlin3(p * 1.5 + vSeed) * 0.75 + perlin3(p * 3.4 + vSeed * 1.7) * 0.25; // (broad: a few big spots to each face)
           float spot = smoothstep(0.1, 0.17, blot);
-          float freckle = FINE(smoothstep(0.55, 0.68, perlin3(p * 9.0 + 2.3)));
+          float freckle = FINE(smoothstep(0.55, 0.68, finePerlin3(p * 9.0 + 2.3)));
           int si = TINT_FLAG;
           vec3 spotCol = si > 0 && si <= ${EGG_SPOT_TYPES.length} ? EGG_SPOTS[si - 1] : COLOR2;
           vec3 shellCol = diffuseColor.rgb * (0.94 + 0.06 * perlin3(p * 2.7 + 5.1));
@@ -1240,7 +1256,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           vec2 vor = voronoi3(p * 3.4 + warp * 0.35);
           float leaf = smoothstep(0.0, 0.32, vor.x);                    // its middle raised
           float gap = 1.0 - smoothstep(0.0, 0.06, vor.x);               // shadow between leaves
-          float speck = FINE(perlin3(p * 40.0 + 5.3));
+          float speck = FINE(finePerlin3(p * 40.0 + 5.3));
           vec3 base = diffuseColor.rgb;
           vec3 col = base * (0.62 + 0.5 * leaf) * mix(vec3(1.0), vec3(1.15, 1.12, 0.7), vor.y * 0.7);
           col *= 1.0 + 0.08 * speck;
@@ -1268,7 +1284,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
           float lump2 = FINE(smoothstep(0.0, 0.3, vor2.x));   // smaller lumps on the big ones
           float crease = 1.0 - smoothstep(0.0, 0.12, vor.x);  // the wet creases between lumps
           float mottle = perlinFbm(p * 1.8);
-          float grain = FINE(perlin3(p * 40.0 + 2.7) * 0.6 + perlin3(p * 85.0 + 6.1) * 0.4);
+          float grain = FINE(finePerlin3(p * 40.0 + 2.7) * 0.6 + finePerlin3(p * 85.0 + 6.1) * 0.4);
           vec3 base = diffuseColor.rgb;
           vec3 col;
           if (isSlop > 0.5) {
@@ -1277,7 +1293,7 @@ function patchBlockShader(mat, uniforms, options, translucentPass, mergedBody = 
             float tb = smoothstep(-0.25, 0.25, mottle + 0.3 * (vor.y - 0.5));
             float tg = smoothstep(0.15, 0.55, perlinFbm(p * 2.6 + 9.4));
             col = mix(mix(brown, base, tb), gray, tg * 0.7);
-            float fibre = FINE(smoothstep(0.82, 0.95, abs(perlin3(p * vec3(9.0, 2.2, 9.0) + 1.7)) * 1.9));
+            float fibre = FINE(smoothstep(0.82, 0.95, abs(finePerlin3(p * vec3(9.0, 2.2, 9.0) + 1.7)) * 1.9));
             col = mix(col, vec3(0.62, 0.58, 0.42), fibre * 0.5);
           } else if (isGlop > 0.5) {
             vec3 deep = base * vec3(0.42, 0.2, 0.22);           // dark, clotted red
