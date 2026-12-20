@@ -27,11 +27,12 @@ import {
 } from './audio.js';
 import { RightHudPanel, MenuPanel, DebugPanel, ViewPanel } from './xrPanels.js';
 import { debugModel, DOCK_TUNE } from './debugModel.js';
-import { menuModel, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
+import { menuModel, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
 import { loadOptionsCookie, saveOptionsCookie } from './optionsCookie.js';
+import { gyroName, gyroSupported, requestGyro, restoreGyro, subscribeGyro, takeGyro } from './gyro.js';
 import { listSaves, readSave, writeSave, normalizeSaveName, timestampName } from './saves.js';
 
 /** Paused, frames keep being drawn for this many after anything changes (Engine.wake), then stop until the next change. */
@@ -288,7 +289,7 @@ export class Engine {
     this.listeners = new Set();
     this.state = {
       screen: 'playing',
-      paused: false, // the game opens straight into a New scene, with a countdown
+      paused: true, // the game opens on Options (its gear lit, threejs-ui) over a New scene, whose countdown starts as it's closed
       menu: 'main', // 'main' (Options) | 'load' | 'save' (Options → File)
       gridMode: gridMode(), // the world's grid mode (grids.js): chosen from New's dropdown, or by the save loaded
       soundVolume: VOLUME.default, // Options → Accessibility → Sounds: 0 (off) to 1
@@ -312,6 +313,9 @@ export class Engine {
       refraction: true, // Options → Refraction: Crystal and Water bend what's behind them, with Procedural materials (Off, or Simple / Solid: just see-through, cheaper)
       smoothRendering: false, // Options → Rendering: Smooth (clusters drawn as merged, smoothed bodies) or Blocky (default)
       cameraSpeed: CAMERA_SPEED.default, // Options → Accessibility → Camera Speed: a multiplier on the camera's turning
+      gyroTurning: false, // Options → Controls → Gyro Turning: a gamepad's gyro turns the camera too, beside the right stick (_gyroCamera)
+      gyroSensitivity: GYRO_SENSITIVITY.default, // Options → Controls → Gyro Sensitivity: × how far it turns for a turn of the pad
+      gyro: { supported: gyroSupported(), name: gyroName(), status: null }, // the pad whose gyro is read (gyro.js): WebHID there, its name once found, Find Gyro Controller's result
       stereoDepth: STEREO_DEPTH.default, // Options → Display (3D views): × the eyes' separation (_stereoEyeSep)
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
@@ -349,7 +353,7 @@ export class Engine {
       inputDevice: 'mk',
       toast: null,
       gamepadAim: false, // aiming with a gamepad (crosshair at screen centre)
-      menuFocus: null, // id of the menu item focused with the gamepad
+      menuFocus: MENU_TOGGLE, // id of the menu item focused with the keys or the gamepad (the gear, as the page starts)
       dropdown: null, // the menu dropdown whose list is open ('new' | 'view' | 'background'), see menu.js
       section: null, // the Options section open beneath its button ('file' | 'controls' | 'display' | 'accessibility'), see menu.js
       selectPhase: 'select', // Select tool: 'select' (pick a creature) or 'target' (pick where it walks)
@@ -379,6 +383,9 @@ export class Engine {
     this._bindEvents();
     this._detectXR();
     this._applyOptions(loadOptionsCookie()); // Options saved last time (cookie), if any
+    // Controls → Gyro Turning: the pad picked before is found again by itself (Find Gyro Controller picks one)
+    subscribeGyro(() => this.setState({ gyro: { ...this.state.gyro, name: gyroName() } }));
+    restoreGyro().catch(() => {});
 
     // the grid mode used last time (kept by the onGridChange listener in _initScene), if any
     let lastGrid = null;
@@ -431,15 +438,18 @@ export class Engine {
     this.state = { ...this.state, ...patch };
     this.wake(); // (a setting may change the picture)
     if (wasOpen && !this.state.paused) this._saveOptions(); // closed Options (gear, Esc, …)
-    // the music plays while the game is running, at a quarter of its volume in the pause menu
-    // (fades in / out / down / up as that changes)
+    // the music plays while the game is running, at half its volume in the pause menu (fades in /
+    // out as the game starts / stops; pausing and unpausing switch it at once)
     const s = this.state;
-    setMusicLevel(s.screen === 'playing' ? s.musicVolume * (s.paused ? MUSIC_LEVEL.paused : MUSIC_LEVEL.playing) : 0);
+    setMusicLevel(
+      s.screen === 'playing' ? s.musicVolume * (s.paused ? MUSIC_LEVEL.paused : MUSIC_LEVEL.playing) : 0,
+      wasOpen !== s.paused,
+    );
     for (const fn of this.listeners) fn();
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert'];
+  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -495,11 +505,12 @@ export class Engine {
     // older cookies stored turns per minute (0–240); anything above the max multiplier is one of those
     if (typeof saved.speed === 'number') this.setSpeed(saved.speed > SPEED.max ? saved.speed / SPEED.turnsPerMinute : saved.speed);
     if (typeof saved.movementGuides === 'boolean' && !bool('directionGuides')) this.setState({ directionGuides: saved.movementGuides }); // (its old name)
-    for (const k of ['rain', 'creative', 'debugMode', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert']) if (bool(k)) this.setState({ [k]: saved[k] });
+    for (const k of ['rain', 'creative', 'debugMode', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
     if (typeof saved.textSize === 'number') this.setTextSize(saved.textSize);
     if (typeof saved.xrResolution === 'number') this.setXRResolution(saved.xrResolution);
     if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
     if (typeof saved.cameraSpeed === 'number') this.setCameraSpeed(saved.cameraSpeed);
+    if (typeof saved.gyroSensitivity === 'number') this._setStepped('gyroSensitivity', saved.gyroSensitivity, GYRO_SENSITIVITY);
     if (typeof saved.vibration === 'number') this.setVibration(saved.vibration);
     if (typeof saved.stereoDepth === 'number') this._setStepped('stereoDepth', saved.stereoDepth, STEREO_DEPTH);
     if (typeof saved.stereoConvergence === 'number') this._setStepped('stereoConvergence', saved.stereoConvergence, STEREO_CONVERGENCE);
@@ -1132,7 +1143,7 @@ export class Engine {
     if (pick && s.paused) return this.setState({ menuFocus: pick.id }); // back on the dropdown's button
     if (!s.paused || s.menu === before) return;
     const items = focusables(menuModel(s));
-    const focus = items.find((it) => it.id === before) ?? items.find((it) => it.id !== 'back') ?? items[0];
+    const focus = items.find((it) => it.id === before) ?? items.find((it) => it.id !== 'back' && it.id !== MENU_TOGGLE) ?? items[0];
     this.setState({ menuFocus: focus?.id ?? null });
   }
 
@@ -1155,7 +1166,7 @@ export class Engine {
 
   pause() {
     if (this.state.screen !== 'playing') return;
-    this.setState({ paused: true, menu: 'main', page: 0, dropdown: null, menuFocus: this.state.gamepadAim ? focusables(menuModel(this.state))[0]?.id ?? null : null });
+    this.setState({ paused: true, menu: 'main', page: 0, dropdown: null, menuFocus: MENU_TOGGLE }); // (the gear lit, top left: the keys and pad step on from it)
     playPause();
   }
 
@@ -2529,6 +2540,7 @@ export class Engine {
     if (id === 'xrResolution') this.setXRResolution(value);
     if (id === 'brightness') this.setBrightness(value);
     if (id === 'cameraSpeed') this.setCameraSpeed(value);
+    if (id === 'gyroSensitivity') this._setStepped('gyroSensitivity', value, GYRO_SENSITIVITY);
     if (id === 'vibration') this.setVibration(value);
     if (id === 'stereoDepth') this._setStepped('stereoDepth', value, STEREO_DEPTH);
     if (id === 'stereoConvergence') this._setStepped('stereoConvergence', value, STEREO_CONVERGENCE);
@@ -2911,6 +2923,7 @@ export class Engine {
   }
 
   menuAction(id, arg) {
+    if (id === MENU_TOGGLE) return this.toggleMenu(); // (the gear, lit with the keys or a pad)
     const s = this.state;
     // New, Load-file and Save play their own sounds; everything else ticks.
     if (!/^(savenew|save:|load:|pick:new:)/.test(id)) playTick();
@@ -2939,6 +2952,8 @@ export class Engine {
     if (id === 'viewInternal') return this.setState({ viewInternal: !s.viewInternal });
     if (id === 'observerCamera') return this.setState({ observerCameraInvert: !s.observerCameraInvert });
     if (id === 'controlCamera') return this.setState({ controlCameraInvert: !s.controlCameraInvert });
+    if (id === 'gyroTurning') return this.setState({ gyroTurning: !s.gyroTurning });
+    if (id === 'findGyro') return this.findGyro();
     if (id === 'ao') {
       const on = !s.ambientOcclusion;
       this.world.materials.uniforms.uAO.value = on ? 1 : 0;
@@ -4419,7 +4434,7 @@ export class Engine {
     let idx = items.findIndex((it) => it.id === this.state.menuFocus);
     const dy = flick('y', axis(1)); // (down: on through the list)
     if (dy && items.length) {
-      idx = idx < 0 ? 0 : THREE.MathUtils.clamp(idx + dy, 0, items.length - 1);
+      idx = idx < 0 ? 0 : (idx + dy + items.length) % items.length; // (round from the bottom to the top, and back)
       this.setState({ menuFocus: items[idx].id });
       this.menuPanel.scrollToShow(items[idx].id);
       this._pulse(...PANEL_PULSE.zone, hand);
@@ -5094,6 +5109,45 @@ export class Engine {
   }
 
   /**
+   * Options → Controls → Find Gyro Controller: the browser's device picker (gyro.js). It needs a
+   * click or a key (the press that called this), not a gamepad's button: browsers don't count those.
+   */
+  findGyro() {
+    const status = (st) => this.setState({ gyro: { ...this.state.gyro, name: gyroName(), status: st } });
+    status(null);
+    requestGyro().then(
+      (found) => status(found === '' ? 'No Gyro in It' : null),
+      () => status('Not Found'),
+    );
+  }
+
+  /**
+   * Options → Controls → Gyro Turning (windowed, playing, Options closed): the pad turned turns the
+   * camera as far (× Gyro Sensitivity), as aiming would: turned right, it looks right; tilted up,
+   * up (whatever the stick's Normal / Invert). It orbits as the right stick does (_padCamera). The
+   * gyro's turns are always taken, so they don't pile up while it's off or Options is open.
+   */
+  _gyroCamera() {
+    const g = takeGyro();
+    const s = this.state;
+    if (!s.gyroTurning || !s.gyro.name || s.screen !== 'playing' || this.isMenuOpen(s) || (!g.yaw && !g.pitch)) return;
+    const k = s.gyroSensitivity * THREE.MathUtils.DEG2RAD;
+    const c = this.controls, cam = this.camera;
+    const pov = this._pov?.desired ? this._pov : null;
+    if (pov) cam.position.copy(pov.desired);
+    const off = cam.position.clone().sub(c.target);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const upv = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    // (yaw +: turned left; orbiting round the up axis the + way swings the view left. Pitch +: up; over the right axis, + looks up)
+    const turn = new THREE.Quaternion().setFromAxisAngle(upv, g.yaw * k).multiply(new THREE.Quaternion().setFromAxisAngle(right, g.pitch * k));
+    off.applyQuaternion(turn);
+    cam.up.copy(upv).applyQuaternion(turn);
+    cam.position.copy(c.target).add(off);
+    cam.lookAt(c.target);
+    if (pov) pov.desired.copy(cam.position);
+  }
+
+  /**
    * Right stick orbits (like the trackball: about the camera's own up and right axes, so it
    * keeps turning over the poles), the triggers zoom (`ly`: < 0 in), D-pad pans.
    */
@@ -5222,6 +5276,7 @@ export class Engine {
     const xr = this._immersive;
     if (!xr) {
       this._pollBrowserGamepad(dt);
+      this._gyroCamera();
       this._pollKeys(); // WASD / arrows: steer (or aim E / Q)
       this.controls.rotateSpeed = ROTATE_SPEED * this.state.cameraSpeed * this._cameraSign(); // mouse orbiting, at Camera Speed, inverted or not
       if (this._pov) this._updateCreatureView(sceneNow, dt);

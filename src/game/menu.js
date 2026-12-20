@@ -42,6 +42,8 @@ export const VOLUME = Object.freeze({ min: 0, max: 1, step: 0.1, default: 1 });
 
 /** Options → Accessibility → Camera Speed: a multiplier on how fast the camera turns (mouse and stick), 10% to 150%. */
 export const CAMERA_SPEED = Object.freeze({ min: 0.1, max: 1.5, step: 0.1, default: 1 });
+/** Options → Controls → Gyro Sensitivity: how far the camera turns for a turn of the gamepad (as archery-threejs's). */
+export const GYRO_SENSITIVITY = Object.freeze({ min: 0.25, max: 3, step: 0.25, default: 1 });
 /** Options → Display, for the 3D: SBS views: 3D Depth (a multiplier on the eyes' separation: 0 flat) and 3D Convergence (how far away, in metres, things sit at the screen's depth), as in threejs-ui. */
 export const STEREO_DEPTH = Object.freeze({ min: 0, max: 2, step: 0.1, default: 1 });
 export const STEREO_CONVERGENCE = Object.freeze({ min: 0.5, max: 20, step: 0.5, default: 10 });
@@ -137,12 +139,16 @@ export function isDisabledChoice(model, id) {
   return all(model.items).some((o) => o.id === id && o.disabled);
 }
 
+/** The Options panel's own button (the gear, top left), as a focusable entry: pressed, it closes Options. */
+export const MENU_TOGGLE = 'toggle';
+
 /**
- * The menu's focusable entries in order: its enabled items, each followed by its open
- * dropdown's choices or its open section's entries (for keyboard and gamepad navigation).
+ * The menu's focusable entries in order: the panel's gear (MENU_TOGGLE, top left: lit first as
+ * Options opens), then its enabled items, each followed by its open dropdown's choices or its open
+ * section's entries (for keyboard and gamepad navigation, which wrap round from the last to the gear).
  */
 export function focusables(model) {
-  return focusableItems(model.items);
+  return [{ id: MENU_TOGGLE }, ...focusableItems(model.items)];
 }
 
 function focusableItems(items) {
@@ -333,6 +339,49 @@ function accessibilityItems(state) {
   ];
 }
 
+/**
+ * Options → Controls: a gamepad's gyro turning the camera, beside the right stick (gyro.js), before
+ * the Controls guide. `state.gyro`: { supported (WebHID), name (the connected pad, or null), status }.
+ */
+function controlsItems(state) {
+  const gyro = state.gyro ?? {};
+  const xr = Boolean(state.inXR);
+  const noWebHID = "This browser can't read a gamepad's gyro (it needs WebHID: Chrome or Edge on a computer)";
+  return [
+    {
+      id: 'gyroTurning',
+      label: `Gyro Turning: ${gyro.name ? (state.gyroTurning ? 'On' : 'Off') : 'No Gyro Found'}`,
+      icon: state.gyroTurning && gyro.name ? 'gyroOn' : 'gyroOff',
+      toggle: true,
+      disabled: !gyro.name || xr,
+      title: xr
+        ? 'Not in XR: the headset turns you there'
+        : gyro.name
+          ? 'Turning the controller turns the camera (left / right, up / down), as well as the right stick'
+          : gyro.supported
+            ? 'No gyro found in a gamepad: Find Gyro Controller picks one (a PlayStation, PS4-style or Switch Pro controller; not one in Xbox mode)'
+            : noWebHID,
+    },
+    {
+      id: 'gyroSensitivity',
+      label: `Gyro Sensitivity: ${Math.round(state.gyroSensitivity * 100)}%`,
+      icon: 'gyroOn',
+      slider: { min: GYRO_SENSITIVITY.min, max: GYRO_SENSITIVITY.max, step: GYRO_SENSITIVITY.step, value: state.gyroSensitivity },
+      disabled: !gyro.name || xr,
+      title: gyro.name ? 'How far the camera turns for a turn of the controller (100%: as far)' : 'No gyro found in a gamepad',
+    },
+    {
+      id: 'findGyro',
+      label: gyro.name ? `Gyro Controller: ${gyro.name}` : gyro.status ? `Find Gyro Controller: ${gyro.status}` : 'Find Gyro Controller',
+      icon: 'gyroOn',
+      disabled: !gyro.supported || xr,
+      title: gyro.supported
+        ? "Browsers don't pass a gamepad's gyro on: click here and pick the controller (PlayStation 4 or 5, Switch Pro) to read it directly. Once picked, it's found again by itself"
+        : noWebHID,
+    },
+  ];
+}
+
 /** Options → File: a new world, or loading / saving one (their own screens; Back returns here). */
 function fileItems(state) {
   return [
@@ -362,7 +411,7 @@ export function menuModel(state) {
       title: GAME_TITLE,
       items: [
         { id: 'file', label: 'File', icon: 'file', section: { open: state.section === 'file', items: fileItems(state) } },
-        { id: 'controls', label: `Controls: ${INPUT_NAMES[state.inputDevice] ?? INPUT_NAMES.mk}`, icon: 'controls', section: { open: state.section === 'controls', table: schema.id, input: state.inputDevice, items: [] } },
+        { id: 'controls', label: `Controls: ${INPUT_NAMES[state.inputDevice] ?? INPUT_NAMES.mk}`, icon: 'controls', section: { open: state.section === 'controls', table: schema.id, input: state.inputDevice, items: controlsItems(state) } },
         { id: 'display', label: 'Display', icon: 'display', section: { open: state.section === 'display', items: displayItems(state) } },
         { id: 'accessibility', label: 'Accessibility', icon: 'accessibility', section: { open: state.section === 'accessibility', items: accessibilityItems(state) } },
         { id: 'creative', label: `Creative: ${state.creative ? 'On' : 'Off'}`, icon: state.creative ? 'creativeOn' : 'creativeOff', toggle: true },

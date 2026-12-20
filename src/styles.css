@@ -51,13 +51,13 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   color: var(--text);
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: var(--ui-radius); /* (physics-sandbox's 8 px, as every project's buttons) */
   min-height: 34px;
   padding: 4px 10px;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
-.btn:hover:not(:disabled) { background: rgba(90, 160, 255, 0.35); border-color: #9cc8ff; }
+.btn:hover:not(:disabled) { background: rgba(90, 160, 255, 0.3); border-color: rgba(90, 160, 255, 0.7); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.accent { background: rgba(90, 160, 255, 0.28); border-color: rgba(156, 200, 255, 0.6); }
 
@@ -163,7 +163,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   text-align: left;
 }
 .menu-option .menu-icon { width: var(--ui-icon); height: var(--ui-icon); flex: none; }
-.menu-option.selected { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.45); }
+.menu-option.selected { background: rgba(90, 160, 255, 0.28); border-color: rgba(90, 160, 255, 0.7); } /* (the focus ring's blue, #5aa0ff: physics-sandbox's) */
 .menu-option .option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-new-btn { display: flex; align-items: center; gap: var(--ui-pad-x); min-height: var(--ui-field-h); padding: var(--ui-pad-y) var(--ui-pad-x); border-radius: var(--ui-radius); white-space: nowrap; }
 .save-new-btn .menu-icon { width: var(--ui-icon); height: var(--ui-icon); }
@@ -309,4 +309,4 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 
 /* gamepad focus (after .accent so it wins) */
-.btn.focused { background: rgba(90, 160, 255, 0.35); border-color: #9cc8ff; box-shadow: 0 0 0 2px rgba(156, 200, 255, 0.6); }
+.btn.focused { background: rgba(90, 160, 255, 0.42); border-color: rgba(90, 160, 255, 0.9); outline: 2px solid #5aa0ff; outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */

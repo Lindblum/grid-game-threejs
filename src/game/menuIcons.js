@@ -47,6 +47,22 @@ function gamepad(ctx, s, cx, cy) {
   ctx.restore();
 }
 
+// Gyro Turning: a gamepad's outline with a turning arrow over it, archery-threejs's (Icon.jsx), on a 24 grid
+const GYRO_PATH = 'M7.2 11.2h9.6l3.84 1.44 1.92 5.2-2.4 2.4-4.32-2.6H8.16l-4.32 2.6-2.4-2.4 1.92-5.2ZM6 6.5a8.5 5 0 0 1 12 0M18 6.5l.4-2.6M18 6.5l-2.6-.2';
+let gyroPath = null; // Path2D, made on first use
+
+/** The gyro glyph, `s` the icon box, centred at (cx, cy): the 24 grid's 1.68–22.32 filling the box (ICONS.md), stroked as the others. */
+function gyro(ctx, s, cx, cy) {
+  gyroPath ??= new Path2D(GYRO_PATH);
+  const k = s / 20.64;
+  ctx.save();
+  ctx.translate(cx - 12 * k, cy - 12 * k);
+  ctx.scale(k, k);
+  ctx.lineWidth /= k;
+  ctx.stroke(gyroPath);
+  ctx.restore();
+}
+
 function line(ctx, P, pts) {
   ctx.beginPath();
   pts.forEach(([u, v], i) => (i ? ctx.lineTo(...P(u, v)) : ctx.moveTo(...P(u, v))));
@@ -600,6 +616,14 @@ const DRAW = {
   },
   controllerGuideOff(ctx, P, s, cx, cy) {
     gamepad(ctx, s, cx, cy);
+    line(ctx, P, [[0.15, 0.15], [0.85, 0.85]]); // struck through
+  },
+  gyroOn(ctx, P, s, cx, cy) {
+    // Options → Controls → Gyro Turning (and its settings)
+    gyro(ctx, s, cx, cy);
+  },
+  gyroOff(ctx, P, s, cx, cy) {
+    gyro(ctx, s, cx, cy);
     line(ctx, P, [[0.15, 0.15], [0.85, 0.85]]); // struck through
   },
   stereoDepth(ctx, P) {

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } 
 import { Engine } from './game/engine.js';
 import { TOOLS } from './game/tools.js';
 import { toolIconURL } from './game/icons.js';
-import { menuModel, splitLabel } from './game/menu.js';
+import { menuModel, MENU_TOGGLE, splitLabel } from './game/menu.js';
 import { menuItemIconURL } from './game/menuIcons.js';
 import { CONTROL_SCHEMAS, guideControls } from './game/controls.js';
 import { controlsGuide } from './game/controlsGuide.js';
@@ -302,7 +302,8 @@ const PANEL_SIZE = { minWidth: 220, minHeight: 120, margin: 24 };
 
 /**
  * Resizing for a side panel (Options, Debug, the Control menu): returns [style, grip props].
- * Dragging the grip down makes it taller, outward (`outward` = +1 right, -1 left) wider;
+ * Dragging the grip down sets the most height it may grow to (it's never taller than its last
+ * entry: threejs-ui), outward (`outward` = +1 right, -1 left) its width;
  * double-click goes back to the automatic size. Remembered in this browser under `key`.
  */
 function usePanelSize(key, panelRef, outward = +1) {
@@ -322,7 +323,7 @@ function usePanelSize(key, panelRef, outward = +1) {
       setHeight(0);
     },
   };
-  const style = { ...(width ? { width } : {}), ...(height ? { height } : {}) };
+  const style = { ...(width ? { width } : {}), ...(height ? { maxHeight: height } : {}) };
   return [style, grip];
 }
 
@@ -675,7 +676,7 @@ function MenuScreen({ engine, s }) {
   const [size, grip] = usePanelSize('optionsPanel', panelRef);
   const gear = (
     <button
-      className="btn side-toggle"
+      className={`btn side-toggle${open && s.menuFocus === MENU_TOGGLE ? ' focused' : ''}`}
       title="Options (Esc)"
       aria-label={open ? 'Close options' : 'Options'}
       aria-expanded={open}
@@ -741,6 +742,7 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
         key={it.id}
         className={`btn menu-btn${it.accent ? ' accent' : ''}${s.menuFocus === it.id ? ' focused' : ''}`}
         disabled={it.disabled}
+        title={it.title}
         aria-expanded={(it.dropdown ?? it.section)?.open}
         onClick={blurThen(() => engine.menuAction(it.id))}
       >
@@ -751,15 +753,15 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
       </button>
     );
   // a dropdown's button, then (when open) its choices, two to a row beneath it; a section's button,
-  // then (when open) its Controls guide or its entries, indented beneath it
+  // then (when open) its entries, indented beneath it, and after them its Controls guide (threejs-ui: settings before the guide)
   const renderEntry = (it) =>
     it.section ? (
       <Fragment key={it.id}>
         {renderItem(it)}
         {it.section.open && (
           <div className="menu-section">
-            {it.section.table && <div className="controls-guide"><ControlsGuide s={s} /></div>}
             {it.section.items.map(renderEntry)}
+            {it.section.table && <div className="controls-guide"><ControlsGuide s={s} /></div>}
           </div>
         )}
       </Fragment>

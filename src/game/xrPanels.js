@@ -238,13 +238,11 @@ function panelFrame(ctx, panel, box, highlight = false) {
 function toggleButton(ctx, panel, icon, hot) {
   const b = panel.button, k = panel.pxPerMm;
   roundRect(ctx, b.x, b.y, b.w, b.h, BUTTON_RADIUS_MM * k);
-  ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.55)' : 'rgba(255,255,255,0.09)';
+  ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.42)' : 'rgba(255,255,255,0.10)'; // (physics-sandbox's: the focus blue lit, else grey, always outlined)
   ctx.fill();
-  if (hot) {
-    ctx.strokeStyle = '#9cc8ff';
-    ctx.lineWidth = BUTTON_LINE_MM * k;
-    ctx.stroke();
-  }
+  ctx.strokeStyle = hot ? '#5aa0ff' : 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = (hot ? BUTTON_LINE_MM : BUTTON_LINE_MM / 2) * k;
+  ctx.stroke();
   drawMenuItemIcon(ctx, icon, b.x + b.w / 2, b.y + b.h / 2, b.w * 0.66);
 }
 
@@ -333,13 +331,11 @@ export class RightHudPanel extends CanvasPanel {
     // a row: like Options' buttons
     const pressable = (x, y, w, h, hot) => {
       roundRect(ctx, x, y, w, h, RH_ROW_RADIUS);
-      ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.55)' : 'rgba(255,255,255,0.10)';
+      ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.42)' : 'rgba(255,255,255,0.10)';
       ctx.fill();
-      if (hot) {
-        ctx.strokeStyle = '#9cc8ff';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-      }
+      ctx.strokeStyle = hot ? '#5aa0ff' : 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = hot ? 4 : 2;
+      ctx.stroke();
     };
     toggleButton(ctx, this, 'eye', hover === 'toggle');
     if (!open) return void (this.texture.needsUpdate = true);
@@ -405,12 +401,12 @@ export class RightHudPanel extends CanvasPanel {
       TOOLS.forEach((t, i) => {
         const x = RH_SLOTS_X + (i % this.perRow) * (SLOT + SLOT_GAP), y = this.slotsY + Math.floor(i / this.perRow) * (SLOT + SLOT_GAP);
         roundRect(ctx, x, y, SLOT, SLOT, 16);
-        ctx.fillStyle = i === hover ? 'rgba(90, 160, 255, 0.55)' : i === toolIndex ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.07)';
+        ctx.fillStyle = i === hover ? 'rgba(90, 160, 255, 0.42)' : i === toolIndex ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.07)';
         ctx.fill();
         drawToolIcon(ctx, t, x + SLOT / 2, y + SLOT / 2, SLOT * 0.78, style);
         if (i === toolIndex || i === hover) {
           roundRect(ctx, x - 3, y - 3, SLOT + 6, SLOT + 6, 18);
-          ctx.strokeStyle = i === hover ? '#9cc8ff' : '#ffffff';
+          ctx.strokeStyle = i === hover ? '#5aa0ff' : '#ffffff';
           ctx.lineWidth = 7;
           ctx.stroke();
         }
@@ -600,18 +596,18 @@ export class MenuPanel extends CanvasPanel {
 
   /**
    * `items` from (x, y), `w` wide, each followed by its open dropdown's choices, or its open
-   * section's Controls guide, readouts and entries (indented). Returns the next y.
+   * section's readouts, entries and Controls guide (indented). Returns the next y.
    */
   _drawItems(ctx, items, x, y, w, hoverId) {
     for (const it of items) {
       y = this._drawItem(ctx, it, x, y, w, hoverId);
       if (it.dropdown?.open) y = this._drawOptions(ctx, it.dropdown.options, x + OPTION_INDENT, y, w - OPTION_INDENT, hoverId);
       if (it.section?.open) {
-        if (it.section.table) y = this._drawGuide(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT) + BUTTON_GAP;
         if (it.section.rows) y = this._drawRows(ctx, it.section.rows, x + OPTION_INDENT, y, w - OPTION_INDENT);
         if (it.section.graph) y = this._drawGraph(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT);
         if (it.section.log) y = this._drawLog(ctx, it.section.log, x + OPTION_INDENT, y, w - OPTION_INDENT);
         y = this._drawItems(ctx, it.section.items, x + OPTION_INDENT, y, w - OPTION_INDENT, hoverId);
+        if (it.section.table) y = this._drawGuide(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT) + BUTTON_GAP; // (Controls: its settings, then the guide)
       }
     }
     return y;
@@ -621,20 +617,18 @@ export class MenuPanel extends CanvasPanel {
   _drawItem(ctx, it, bx, y, bw, hoverId) {
     const bh = BUTTON_H;
     const hover = it.id === hoverId && !it.disabled;
-    roundRect(ctx, bx, y, bw, bh, 22);
+    roundRect(ctx, bx, y, bw, bh, 20); // (physics-sandbox's 18 at its 62-px rows, to this one's 70)
     ctx.fillStyle = it.disabled
       ? 'rgba(255,255,255,0.04)'
       : hover
-        ? 'rgba(90, 160, 255, 0.55)'
+        ? 'rgba(90, 160, 255, 0.42)'
         : it.accent
           ? 'rgba(90, 160, 255, 0.25)'
           : 'rgba(255,255,255,0.10)';
     ctx.fill();
-    if (hover) {
-      ctx.strokeStyle = '#9cc8ff';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-    }
+    ctx.strokeStyle = hover ? '#5aa0ff' : 'rgba(255,255,255,0.16)'; // (lit: the focus blue; else outlined, as every project's)
+    ctx.lineWidth = hover ? 4 : 2;
+    ctx.stroke();
     // icon on the left, then the label (left-aligned), optional sub-text on the right
     const iconSize = 46;
     drawMenuItemIcon(ctx, it.icon, bx + 22 + iconSize / 2, y + bh / 2, iconSize, { alpha: it.disabled ? 0.45 : 1 });
@@ -703,9 +697,9 @@ export class MenuPanel extends CanvasPanel {
       const hover = option.id === hoverId && !option.disabled;
       ctx.globalAlpha = option.disabled ? 0.4 : 1;
       roundRect(ctx, ox, oy, ow, OPTION_H, 14);
-      ctx.fillStyle = hover ? 'rgba(90, 160, 255, 0.55)' : option.selected ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)';
+      ctx.fillStyle = hover ? 'rgba(90, 160, 255, 0.42)' : option.selected ? 'rgba(90, 160, 255, 0.28)' : 'rgba(255,255,255,0.05)';
       ctx.fill();
-      ctx.strokeStyle = hover ? '#9cc8ff' : option.selected ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = hover ? 'rgba(90, 160, 255, 0.9)' : option.selected ? 'rgba(90, 160, 255, 0.7)' : 'rgba(255,255,255,0.12)';
       ctx.lineWidth = hover ? 4 : 2;
       ctx.stroke();
       let tx = ox + 18;

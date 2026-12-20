@@ -113,12 +113,12 @@ export function unlockAudio() {
 
 // ---------------------------------------------------------------- music (public/music/)
 // Options → Music: soil.wav loops while the game is running, fading in when it starts and out
-// when it stops (it carries on from where it stopped); the pause menu fades it down to a
-// quarter, and back up on leaving it.
+// when it stops (it carries on from where it stopped); the pause menu drops it to half at
+// once, and leaving it puts it straight back to full.
 const MUSIC_VOLUME = 0.35;
 const MUSIC_FADE_S = 1.5;
-/** setMusicLevel levels: full while playing, a quarter in the pause menu. */
-export const MUSIC_LEVEL = { playing: 1, paused: 0.25 };
+/** setMusicLevel levels: full while playing, half in the pause menu. */
+export const MUSIC_LEVEL = { playing: 1, paused: 0.5 };
 let musicLevel = 0; // what the music is fading to: 0 = stopped, else a fraction of MUSIC_VOLUME
 let musicBuffer = null; // Promise<AudioBuffer | null>
 let musicPlaying = null; // { src, gain, startedAt, offset, ramp: { from, to, t0 } } while playing (or fading)
@@ -127,13 +127,14 @@ let musicOffset = 0; // s into the track where it carries on from
 /**
  * Fades the music to `level` (a fraction of its full volume) over MUSIC_FADE_S: from 0 it
  * starts playing, to 0 it stops once faded out. Repeated calls with the same level do nothing.
+ * `immediate` jumps playing music straight to the level instead (pausing / unpausing).
  */
-export function setMusicLevel(level) {
+export function setMusicLevel(level, immediate = false) {
   level = Math.max(0, level || 0);
   if (level === musicLevel) return;
   musicLevel = level;
   if (!level) return stopMusic();
-  if (musicPlaying) return fadeMusic(musicPlaying, level * MUSIC_VOLUME);
+  if (musicPlaying) return fadeMusic(musicPlaying, level * MUSIC_VOLUME, immediate);
   startMusic();
 }
 
@@ -143,11 +144,16 @@ function musicVolumeNow(m, t) {
   return from + (to - from) * Math.min(1, Math.max(0, (t - t0) / MUSIC_FADE_S));
 }
 
-/** Fades playing music `m` from its current volume to `volume`. */
-function fadeMusic(m, volume) {
+/** Fades playing music `m` from its current volume to `volume` (or sets it at once, `immediate`). */
+function fadeMusic(m, volume, immediate = false) {
   const t = ctx.currentTime;
-  const from = musicVolumeNow(m, t);
   m.gain.gain.cancelScheduledValues(t);
+  if (immediate) {
+    m.gain.gain.setValueAtTime(volume, t);
+    m.ramp = { from: volume, to: volume, t0: t };
+    return;
+  }
+  const from = musicVolumeNow(m, t);
   m.gain.gain.setValueAtTime(from, t);
   m.gain.gain.linearRampToValueAtTime(volume, t + MUSIC_FADE_S);
   m.ramp = { from, to: volume, t0: t };
