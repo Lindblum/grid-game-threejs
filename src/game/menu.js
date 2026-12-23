@@ -350,34 +350,36 @@ function controlsItems(state) {
   return [
     {
       id: 'gyroTurning',
-      label: `Gyro Turning: ${gyro.name ? (state.gyroTurning ? 'On' : 'Off') : 'No Gyro Found'}`,
-      icon: state.gyroTurning && gyro.name ? 'gyroOn' : 'gyroOff',
+      label: `Gyro Turning: ${state.gyroTurning ? 'On' : 'Off'}`,
+      icon: state.gyroTurning ? 'gyroOn' : 'gyroOff',
       toggle: true,
-      disabled: !gyro.name || xr,
+      disabled: !gyro.supported || xr, // (on first, then Gyro Controller and Gyro Sensitivity)
       title: xr
         ? 'Not in XR: the headset turns you there'
         : gyro.name
           ? 'Turning the controller turns the camera (left / right, up / down), as well as the right stick'
           : gyro.supported
-            ? 'No gyro found in a gamepad: Find Gyro Controller picks one (a PlayStation, PS4-style or Switch Pro controller; not one in Xbox mode)'
+            ? state.gyroTurning ? 'No gyro found yet: Gyro Controller picks one (a PlayStation, PS4-style or Switch Pro controller; not one in Xbox mode)' : 'Turn on, then Gyro Controller picks the gamepad (a PlayStation, PS4-style or Switch Pro controller; not one in Xbox mode)'
             : noWebHID,
+    },
+    {
+      id: 'findGyro',
+      label: gyro.name ? `Gyro Controller: ${gyro.name}` : gyro.status ? `Gyro Controller: ${gyro.status}` : 'Gyro Controller',
+      icon: 'gyroOn',
+      disabled: !gyro.supported || !state.gyroTurning || xr,
+      title: !state.gyroTurning && gyro.supported
+        ? 'Turn Gyro Turning on first'
+        : gyro.supported
+          ? "Browsers don't pass a gamepad's gyro on: click here and pick the controller (PlayStation 4 or 5, Switch Pro) to read it directly. Once picked, it's found again by itself"
+          : noWebHID,
     },
     {
       id: 'gyroSensitivity',
       label: `Gyro Sensitivity: ${Math.round(state.gyroSensitivity * 100)}%`,
       icon: 'gyroOn',
       slider: { min: GYRO_SENSITIVITY.min, max: GYRO_SENSITIVITY.max, step: GYRO_SENSITIVITY.step, value: state.gyroSensitivity },
-      disabled: !gyro.name || xr,
-      title: gyro.name ? 'How far the camera turns for a turn of the controller (100%: as far)' : 'No gyro found in a gamepad',
-    },
-    {
-      id: 'findGyro',
-      label: gyro.name ? `Gyro Controller: ${gyro.name}` : gyro.status ? `Find Gyro Controller: ${gyro.status}` : 'Find Gyro Controller',
-      icon: 'gyroOn',
-      disabled: !gyro.supported || xr,
-      title: gyro.supported
-        ? "Browsers don't pass a gamepad's gyro on: click here and pick the controller (PlayStation 4 or 5, Switch Pro) to read it directly. Once picked, it's found again by itself"
-        : noWebHID,
+      disabled: !gyro.name || !state.gyroTurning || xr,
+      title: !state.gyroTurning ? 'Turn Gyro Turning on first' : gyro.name ? 'How far the camera turns for a turn of the controller (100%: as far)' : 'No gyro found in a gamepad',
     },
   ];
 }

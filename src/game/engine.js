@@ -315,7 +315,7 @@ export class Engine {
       cameraSpeed: CAMERA_SPEED.default, // Options → Accessibility → Camera Speed: a multiplier on the camera's turning
       gyroTurning: false, // Options → Controls → Gyro Turning: a gamepad's gyro turns the camera too, beside the right stick (_gyroCamera)
       gyroSensitivity: GYRO_SENSITIVITY.default, // Options → Controls → Gyro Sensitivity: × how far it turns for a turn of the pad
-      gyro: { supported: gyroSupported(), name: gyroName(), status: null }, // the pad whose gyro is read (gyro.js): WebHID there, its name once found, Find Gyro Controller's result
+      gyro: { supported: gyroSupported(), name: gyroName(), status: null }, // the pad whose gyro is read (gyro.js): WebHID there, its name once found, Gyro Controller's result
       stereoDepth: STEREO_DEPTH.default, // Options → Display (3D views): × the eyes' separation (_stereoEyeSep)
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
@@ -383,7 +383,7 @@ export class Engine {
     this._bindEvents();
     this._detectXR();
     this._applyOptions(loadOptionsCookie()); // Options saved last time (cookie), if any
-    // Controls → Gyro Turning: the pad picked before is found again by itself (Find Gyro Controller picks one)
+    // Controls → Gyro Turning: the pad picked before is found again by itself (Gyro Controller picks one)
     subscribeGyro(() => this.setState({ gyro: { ...this.state.gyro, name: gyroName() } }));
     restoreGyro().catch(() => {});
 
@@ -5109,7 +5109,7 @@ export class Engine {
   }
 
   /**
-   * Options → Controls → Find Gyro Controller: the browser's device picker (gyro.js). It needs a
+   * Options → Controls → Gyro Controller: the browser's device picker (gyro.js). It needs a
    * click or a key (the press that called this), not a gamepad's button: browsers don't count those.
    */
   findGyro() {
