@@ -1,8 +1,8 @@
 :root {
-  --panel-bg: rgba(18, 22, 30, 0.55);
-  --panel-border: rgba(255, 255, 255, 0.16);
-  --text: #e8ecf2;
-  --muted: rgba(232, 236, 242, 0.6);
+  --panel-bg: rgba(10, 14, 28, 0.72); /* (physics-sandbox's panel, label and text colours: threejs-ui README) */
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --text: #e8ecf6;
+  --muted: #9aa3b8;
   --accent: #5aa0ff;
   --text-scale: 1; /* Options → Accessibility → Text Size (set by the engine) */
   /* the side-panel pattern (Options, Debug; shared with our other apps): every panel, field
@@ -21,6 +21,7 @@
   --ui-field-border: rgba(255, 255, 255, 0.14);
   --ui-well-bg: rgba(0, 0, 0, 0.22); /* a darkened text field (readouts, logs, text boxes) */
   --ui-well-border: rgba(255, 255, 255, 0.16);
+  --header-top: max(12px, env(safe-area-inset-top)); /* the Header Label's top; toasts come beneath it */
   font-size: calc(16px * var(--text-scale));
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
@@ -40,9 +41,9 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .panel {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 18px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
+  border-radius: var(--ui-panel-radius);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* ---------- buttons ---------- */
@@ -85,7 +86,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .eye-sbsFull.eye-left { transform: translateX(calc(var(--pop) / 2)); }
 .eye-sbsFull.eye-right { left: 50%; transform: translateX(calc(var(--pop) / -2)); }
 
-/* the left column (as in 4d-viewer-threejs): Options, then the Debug panel as the next row.
+/* the left column (as in 4d-viewer-threejs): Options, then Performance, Debug and View beneath it.
    Each panel keeps the same frame and padding open or closed; closed, only its button shows.
    Neither outgrows the window: the header stays put, the body scrolls */
 .side-stack {
@@ -108,8 +109,14 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   font-size: calc(14px * var(--text-scale));
   user-select: none;
 }
-.side-panel.collapsed { width: auto; }
-/* the right column: the Control menu, in the top-right corner (resized from its bottom-left) */
+.side-panel.collapsed { width: auto; flex-shrink: 0; } /* (just its button: never squashed by the open ones) */
+/* Performance: as wide as its longest row needs, and kept whole for a glance, Options giving way (on a short screen, both) */
+.performance-panel { width: min(calc(340px * var(--text-scale)), calc(100vw - 24px)); }
+@media (min-height: 500px) { .performance-panel { flex-shrink: 0; } }
+/* the right column: the Edit panel, in the top-right corner (resized from its bottom-left) */
+/* the Edit panel with the controls' focus, the game paused: all but it dimmed (threejs-ui, physics-sandbox's); clicks pass through */
+.menu-dim { position: absolute; inset: 0; z-index: 11; background: rgba(0, 0, 0, 0.25); pointer-events: none; }
+.side-stack.focused-stack { z-index: 12; }
 .side-stack.side-stack-right { left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
 .right-panel { width: min(300px, calc(100vw - 24px)); }
 .side-header.alone { margin-bottom: 0; } /* (Creature controls: just the title) */
@@ -117,11 +124,13 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .action-btn .action-glyph { height: var(--ui-icon); width: auto; flex: none; }
 .action-btn .label { flex: 1; }
 .action-blocks { display: flex; gap: 4px; flex: none; }
-.action-btn .label .tool-value { display: flex; align-items: center; gap: var(--ui-pad-x); } /* (the current tool: its icon left of its name) */
-/* its Tools dropdown opens the tools in a dark well, the icons in rows */
+.menu-btn.action-btn .label .tool-value { max-width: none; display: flex; align-items: center; gap: var(--ui-pad-x); } /* (the current block or tool: its icon left of its name) */
+/* its Block dropdown opens the blocks in a dark well, the icons in rows */
 .tool-slots { display: flex; flex-wrap: wrap; gap: var(--ui-gap); }
 /* Options → Controls: the drawing of what the input in use does (threejs-ui's controlsGuide.js) */
-.controls-guide svg { display: block; width: 100%; max-width: 420px; height: auto; } /* (wider, its text would outgrow the menu's) */
+/* Controls' drawing: in a well, as every read-only panel, indented as the settings above it */
+.controls-guide { padding: var(--ui-pad-x); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: var(--ui-radius); background: rgba(0, 0, 0, 0.22); }
+.controls-guide svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; } /* (wider, its text would outgrow the menu's) */
 .tool-slots > .slot { width: 44px; flex: none; }
 .side-header { display: flex; align-items: center; gap: var(--ui-pad-x); margin-bottom: var(--ui-gap); flex: none; }
 .side-panel.collapsed .side-header { margin-bottom: 0; }
@@ -193,10 +202,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 .hud-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 
-/* Options → Debug: a side panel under Options; its sections open beneath their buttons */
+/* Options → Other → Debug: a side panel under Options; its sections open beneath their buttons */
 /* the panel's own text size (14 px × Accessibility → Text Size), like the Options menu's */
 .debug-section-body { display: flex; flex-direction: column; gap: var(--ui-gap); }
-/* Debug's text fields (Performance's and the Inspector's readouts, the log): one darkened, framed box (like xr-music-threejs's progression queue); values and
+/* Debug's text fields (the Inspector's readouts, the log): one darkened, framed box (like xr-music-threejs's progression queue); values and
    log lines in monospace */
 .debug-box, .debug-log {
   padding: var(--ui-pad-y) var(--ui-pad-x);
@@ -267,7 +276,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 .hud-left .hud-label { justify-content: center; }
 /* the panel's header ("Tools"), like the Debug dock's section titles */
-/* the left HUD (Game): its header and stats like Debug → Performance (left-aligned, 12 px) */
+/* the left HUD (Game): its header and stats like Debug's Inspector (left-aligned, 12 px) */
 .hud-header-left { text-align: left; padding-left: 0; }
 .hud-stats { font-size: calc(12px * var(--text-scale)); margin-bottom: 8px; }
 .hud-stats td { white-space: nowrap; }
@@ -283,8 +292,24 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   box-shadow: 0 0 0 2px rgba(90, 160, 255, 0.7), 0 0 14px rgba(90, 160, 255, 0.5);
 }
 
+/* the Header Label (threejs-ui README): the mode icons and the cells' shape, a | divider, the game time;
+   behind the side panels, where a wide one reaches it */
+.app:has(.cardboard) { --header-top: calc(max(10px, env(safe-area-inset-top)) + 46px); } /* (beneath the handheld view's ✕) */
+.header-label {
+  position: absolute; z-index: 9; top: var(--header-top); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--ui-pad-x); line-height: 1; white-space: nowrap; pointer-events: none;
+  min-height: var(--ui-field-h); padding: 0 var(--ui-pad-x);
+  font-size: calc(14px * var(--text-scale)); font-variant-numeric: tabular-nums;
+  background: rgba(10, 14, 28, 0.85); border: 1px solid var(--ui-field-border); border-radius: var(--ui-radius);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.header-icons { display: flex; align-items: center; gap: var(--ui-gap); padding: 3px var(--ui-pad-x) 3px 0; border-right: 1px solid var(--ui-field-border); }
+.header-text + .header-text { align-self: stretch; display: flex; align-items: center; margin: 3px 0; padding-left: var(--ui-pad-x); border-left: 1px solid var(--ui-field-border); }
+.header-icons img { display: block; width: 1.25em; height: 1.25em; }
+@media (max-width: 640px) { .header-label { font-size: min(calc(14px * var(--text-scale)), 4vw); } } /* (a phone, upright: it fits between the corner buttons) */
+
 .toast {
-  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(var(--header-top) + var(--ui-field-h) + var(--ui-gap)); left: 50%; transform: translateX(-50%);
   background: var(--panel-bg); border: 1px solid var(--panel-border);
   border-radius: 12px; padding: 10px 16px; font-size: calc(14px * var(--text-scale));
   max-width: calc(100% - 32px); pointer-events: none;
@@ -309,4 +334,31 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 
 /* gamepad focus (after .accent so it wins) */
-.btn.focused { background: rgba(90, 160, 255, 0.42); border-color: rgba(90, 160, 255, 0.9); outline: 2px solid #5aa0ff; outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */
+.btn.focused, .slot.focused { background: rgba(90, 160, 255, 0.42); border-color: rgba(90, 160, 255, 0.9); outline: 2px solid #5aa0ff; outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */
+
+/* A well (Options → About), read-only: darkened and framed; names dimmed, values beside them, wrapping (as earth-threejs's); About's text can be selected, to copy the version */
+.menu-well {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: calc(var(--ui-pad-x) * 2);
+  row-gap: 2px;
+  contain: inline-size; /* (long text wraps; it doesn't widen the panel) */
+  padding: var(--ui-pad-y) var(--ui-pad-x);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--ui-radius);
+  background: rgba(0, 0, 0, 0.22);
+  font-size: calc(13px * var(--text-scale));
+  line-height: 1.4;
+}
+.menu-well .well-name { color: var(--muted); font-weight: 600; }
+.menu-well .well-value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.menu-well .well-value.metered { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-pad-x); }
+.menu-well .well-value.warn { color: #ff8a8a; }
+.menu-well.selectable { user-select: text; cursor: text; }
+/* a row's bar (the Performance panel's): a slider's track, filled to its share, sliding between updates */
+.menu-meter { flex: 0 1 auto; width: calc(120px * var(--text-scale)); height: calc(8px * var(--text-scale)); border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.menu-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.5s linear, background-color 0.3s; }
+.well-value.warn .menu-meter > span { background: #ff5a5a; }
+.menu-well a { color: #8fbcff; border-radius: 3px; text-underline-offset: 2px; }
+.menu-well a:hover { color: #fff; }
+.menu-well a:focus-visible, .menu-well a.focused { outline: 2px solid #5aa0ff; outline-offset: 2px; }

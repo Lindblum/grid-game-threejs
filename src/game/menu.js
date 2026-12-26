@@ -1,7 +1,9 @@
+import { ABOUT_LINKS, LINK_PREFIX, aboutRows } from './about.js';
 import { CONTROL_SCHEMAS } from './controls.js';
 import { INPUT_NAMES } from './controlsGuide.js';
 import { GRIDS, GRID_IDS } from './grids.js';
 import { MATERIALS } from './geometry.js';
+import { PERFORMANCE_TOGGLE } from './perf.js';
 // The Options menu model, shared by the DOM panel (top-left, under its gear button) and the
 // canvas panel (XR, docked to the left controller). Opening it pauses the game.
 // Screens (state.menu): 'main' (Options), and File's 'load' and 'save'.
@@ -72,7 +74,7 @@ const VIEW_LABELS = {
   phoneAR: 'XR: Phone AR',
   phoneViewer: 'XR: Phone Viewer',
 };
-const VIEW_ICONS = { normal: 'monitor', sbs: 'monitorSbs', sbsFull: 'monitorSbsFull', hmd: 'xr', phoneAR: 'phone', phoneViewer: 'phoneViewer' };
+export const VIEW_ICONS = { normal: 'monitor', sbs: 'monitorSbs', sbsFull: 'monitorSbsFull', hmd: 'xr', phoneAR: 'phone', phoneViewer: 'phoneViewer' };
 
 /**
  * The views this device can show. `env`: { phone, headset, xrSupported }.
@@ -151,11 +153,33 @@ export function focusables(model) {
   return [{ id: MENU_TOGGLE }, ...focusableItems(model.items)];
 }
 
+/** Windowed, the Performance panel's button comes last: the keys' and the gamepad's way to it (in XR it's pointed at). */
+export const pageFocusables = (model) => [...focusables(model), { id: PERFORMANCE_TOGGLE }];
+
+/**
+ * Where each of `items` (focusables(model), or pageFocusables) is drawn, for stepCell: an open dropdown's choices
+ * `cols` to a row, everything else a row of its own. { row, x, choice (whether it's a dropdown's) }.
+ */
+export function focusCells(model, items, cols = 2) {
+  const at = new Map();
+  const walk = (list) => {
+    for (const it of list) {
+      if (it.dropdown?.open) it.dropdown.options.forEach((o, i) => at.set(o.id, { row: `${it.id}:${Math.floor(i / cols)}`, x: i % cols, choice: true }));
+      if (it.section?.open) walk(it.section.items);
+    }
+  };
+  walk(model.items);
+  return items.map((it) => at.get(it.id) ?? { row: it.id, x: 0, choice: false });
+}
+
+/** A section's links (About's Source), as focusable entries. */
+const sectionLinks = (section) => Object.values(section.links ?? {}).map((href) => ({ id: `${LINK_PREFIX}${href}` }));
+
 function focusableItems(items) {
   return items.flatMap((it) =>
     it.disabled
       ? []
-      : [it, ...(it.dropdown?.open ? it.dropdown.options.filter((o) => !o.disabled) : []), ...(it.section?.open ? focusableItems(it.section.items) : [])],
+      : [it, ...(it.dropdown?.open ? it.dropdown.options.filter((o) => !o.disabled) : []), ...(it.section?.open ? [...focusableItems(it.section.items), ...sectionLinks(it.section)] : [])],
   );
 }
 
@@ -163,7 +187,7 @@ function focusableItems(items) {
 export function sectionOf(model, id) {
   const open = model.items.find((it) => it.section?.open);
   if (!open) return null;
-  return open.id === id || focusableItems(open.section.items).some((it) => it.id === id) ? open.id : null;
+  return open.id === id || [...focusableItems(open.section.items), ...sectionLinks(open.section)].some((it) => it.id === id) ? open.id : null;
 }
 
 /** Why this device can't show `view` (see availableViews). */
@@ -206,7 +230,7 @@ function background(state) {
 const BACK = { id: 'back', label: 'Back', icon: 'back' };
 
 const GRID_LABELS = Object.fromEntries(GRID_IDS.map((id) => [id, GRIDS[id].name]));
-const GRID_ICONS = { to: 'gridTo', rd: 'gridRd', cube: 'gridCube', hex: 'gridHex' };
+export const GRID_ICONS = { to: 'gridTo', rd: 'gridRd', cube: 'gridCube', hex: 'gridHex' };
 
 /** Options → File → New: a dropdown of the grid modes (grids.js); picking one starts a new world in it. */
 function newItem(state) {
@@ -384,6 +408,15 @@ function controlsItems(state) {
   ];
 }
 
+/** Options → Other: Creative (the blocks to place), Rain and the Debug panel, on / off. */
+function otherItems(state) {
+  return [
+      { id: 'creative', label: `Creative: ${state.creative ? 'On' : 'Off'}`, icon: state.creative ? 'creativeOn' : 'creativeOff', toggle: true },
+      { id: 'rain', label: `Rain: ${state.rain ? 'On' : 'Off'}`, icon: state.rain ? 'rainOn' : 'rainOff', toggle: true },
+      { id: 'debug', label: `Debug: ${state.debugMode ? 'On' : 'Off'}`, icon: 'debug', toggle: true },
+  ];
+}
+
 /** Options → File: a new world, or loading / saving one (their own screens; Back returns here). */
 function fileItems(state) {
   return [
@@ -407,7 +440,7 @@ function fileItems(state) {
 export function menuModel(state) {
   const { menu, saves, savesError, page } = state;
   if (menu === 'main') {
-    // File, Controls, Display and Accessibility open in place, beneath their buttons (one at a time)
+    // File, Controls, Display, Accessibility and Other open in place, beneath their buttons (one at a time)
     const schema = CONTROL_SCHEMAS[state.controlSchema] ?? CONTROL_SCHEMAS.observer;
     return {
       title: GAME_TITLE,
@@ -416,9 +449,9 @@ export function menuModel(state) {
         { id: 'controls', label: `Controls: ${INPUT_NAMES[state.inputDevice] ?? INPUT_NAMES.mk}`, icon: 'controls', section: { open: state.section === 'controls', table: schema.id, input: state.inputDevice, items: controlsItems(state) } },
         { id: 'display', label: 'Display', icon: 'display', section: { open: state.section === 'display', items: displayItems(state) } },
         { id: 'accessibility', label: 'Accessibility', icon: 'accessibility', section: { open: state.section === 'accessibility', items: accessibilityItems(state) } },
-        { id: 'creative', label: `Creative: ${state.creative ? 'On' : 'Off'}`, icon: state.creative ? 'creativeOn' : 'creativeOff', toggle: true },
-        { id: 'rain', label: `Rain: ${state.rain ? 'On' : 'Off'}`, icon: state.rain ? 'rainOn' : 'rainOff', toggle: true },
-        { id: 'debug', label: `Debug: ${state.debugMode ? 'On' : 'Off'}`, icon: 'debug', toggle: true },
+        { id: 'other', label: 'Other', icon: 'other', section: { open: state.section === 'other', items: otherItems(state) } },
+        // (read-only: its rows in a well, wrapped; its link opens windowed only)
+        { id: 'about', label: 'About', icon: 'about', section: { open: state.section === 'about', rows: aboutRows(GAME_TITLE), wrap: true, links: state.inXR ? undefined : ABOUT_LINKS, items: [] } },
       ],
     };
   }

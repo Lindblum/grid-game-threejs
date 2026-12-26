@@ -23,8 +23,8 @@
 
 import { drawMenuIcon } from './icons.js';
 
-const INK = '#e8ecf2';
-const MUTED = 'rgba(232,236,242,0.6)';
+const INK = '#e8ecf6';
+const MUTED = 'rgba(232,236,246,0.6)';
 const ACCENT = '#5aa0ff';
 const XR_TINT = '#8e7cf0';
 const FONT = 'system-ui, -apple-system, Segoe UI, sans-serif';

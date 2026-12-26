@@ -47,7 +47,7 @@ as Truncated Octahedron. See `src/game/grids.js`.
 | Action | Mouse / Keyboard | Gamepad | Quest Touch |
 |---|---|---|---|
 | Use tool | Left click | RT | Right trigger |
-| Change tool (Options → Creative on; off, the tool is Select) | ← / → or 1–9, 0 | LB / RB | Right stick left/right (the right controller's ball shows the tool) |
+| Change tool (Options → Other → Creative on; off, the tool is Select) | ← / → or 1–9, 0 | LB / RB | Right stick left/right (the right controller's ball shows the tool) |
 | Steer the selected critter | WASD (Shift: away) | Left stick (L3: away) | Left thumbstick (held in: away) |
 | Options (pauses) | Esc / Enter, or the gear (top left) | Start | The gear (Options, on the left controller), or Y |
 | Orbit / zoom / pan | Left- or right-drag / wheel / middle-drag | Right stick / LT, RT / D-pad | Grip blocks: one hand drags, both rotate and scale (a grip on nothing does nothing) |

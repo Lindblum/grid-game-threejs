@@ -1,8 +1,9 @@
+import { LINK_PREFIX } from './game/about.js';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Engine } from './game/engine.js';
+import { EDIT_TOGGLE, Engine } from './game/engine.js';
 import { TOOLS } from './game/tools.js';
 import { toolIconURL } from './game/icons.js';
-import { menuModel, MENU_TOGGLE, splitLabel } from './game/menu.js';
+import { GRID_ICONS, menuModel, MENU_TOGGLE, splitLabel } from './game/menu.js';
 import { menuItemIconURL } from './game/menuIcons.js';
 import { CONTROL_SCHEMAS, guideControls } from './game/controls.js';
 import { controlsGuide } from './game/controlsGuide.js';
@@ -10,7 +11,9 @@ import { cellURL } from './game/inputIcons.js';
 import { debugModel } from './game/debugModel.js';
 import { debugSections } from './game/debugSections.js';
 import { GRAPH_SERIES, drawPopGraph } from './game/popGraph.js';
+import { formatTime, headerIcons, headerTexts } from './game/headerLabel.js';
 import { playTick } from './game/audio.js';
+import { PERFORMANCE_TOGGLE, getPerf, subscribePerf } from './game/perf.js';
 
 /** How far (px) a press may move before its release no longer counts as a click. */
 const DRAG_PX = 6;
@@ -118,17 +121,20 @@ function OverlayView({ engine, s }) {
     <>
       {/* (the Game panel, Hud: hidden for now) */}
       {s.screen === 'playing' && !s.inXR && !s.paused && s.gamepadAim && <div className="crosshair" />}
+      {s.screen === 'playing' && flat && <HeaderLabel s={s} />}
+      {s.editing && <div className="menu-dim" />}
       {s.screen === 'playing' && flat && (
-        // the left column: Options, the Debug panel as the next row beneath it, then the View panel
+        // the left column: Options, then Performance, Debug and the View panel beneath it
         <div className="side-stack">
           <MenuScreen engine={engine} s={s} />
+          <PerformancePanel engine={engine} s={s} />
           {s.debugMode && <DebugPanel engine={engine} />}
           <ViewPanel engine={engine} s={s} />
         </div>
       )}
       {s.screen === 'playing' && flat && (
-        // the right column: the Control menu (who you are: Observer or the creature; the tools)
-        <div className="side-stack side-stack-right">
+        // the right column: the Edit panel (the blocks, the selected creature's actions)
+        <div className={`side-stack side-stack-right${s.editing ? ' focused-stack' : ''}`}>
           <RightPanel engine={engine} s={s} />
         </div>
       )}
@@ -136,6 +142,20 @@ function OverlayView({ engine, s }) {
       {s.handheld && <CardboardOverlay split={s.phoneStereo} onTap={() => engine.gazeTap()} onExit={() => engine.exitXR()} />}
       <Toast toast={s.toast} />
     </>
+  );
+}
+
+/** The Header Label (headerLabel.js), top middle: the mode icons and the cells' shape, the game time, who's selected, a | divider between them. */
+function HeaderLabel({ s }) {
+  return (
+    <div className="header-label">
+      <span className="header-icons">
+        {headerIcons(s).map((name) => (
+          <img key={name} src={menuItemIconURL(name)} alt="" draggable={false} />
+        ))}
+      </span>
+      {headerTexts(s).map((text, i) => <span key={i} className="header-text">{text}</span>)}
+    </div>
   );
 }
 
@@ -283,10 +303,10 @@ function Hud({ s }) {
           <div className="panel hud hud-left" ref={leftRef} style={leftSize}>
             <ResizeGrip place="grip-top-right" title="Drag to resize (double-click: reset)" {...leftGrip} />
             <div className="hud-header hud-header-left">Game</div>
-            {/* laid out like Debug → Performance: muted labels, monospace values, same size */}
+            {/* laid out like Debug's Inspector: muted labels, monospace values, same size */}
             <table className="debug-table hud-stats">
               <tbody>
-                <tr><th>Time</th><td>{Engine.formatTime(s.gameTime)}</td></tr>
+                <tr><th>Time</th><td>{formatTime(s.gameTime)}</td></tr>
                 <tr><th>Diameter</th><td>{Engine.formatDiameter(s.blockCount)}</td></tr>
               </tbody>
             </table>
@@ -301,7 +321,7 @@ function Hud({ s }) {
 const PANEL_SIZE = { minWidth: 220, minHeight: 120, margin: 24 };
 
 /**
- * Resizing for a side panel (Options, Debug, the Control menu): returns [style, grip props].
+ * Resizing for a side panel (Options, Performance, Debug, Edit): returns [style, grip props].
  * Dragging the grip down sets the most height it may grow to (it's never taller than its last
  * entry: threejs-ui), outward (`outward` = +1 right, -1 left) its width;
  * double-click goes back to the automatic size. Remembered in this browser under `key`.
@@ -325,6 +345,60 @@ function usePanelSize(key, panelRef, outward = +1) {
   };
   const style = { ...(width ? { width } : {}), ...(height ? { maxHeight: height } : {}) };
   return [style, grip];
+}
+
+/**
+ * A well: read-only rows [name, value, { meter (a bar at the right, 0–1), warn (reddish), title }?], names
+ * dimmed. `links`: { name: address }, those values links (`focus`: the menu's lit id); `selectable`: its text can be copied.
+ */
+function Well({ rows, links, focus, selectable }) {
+  return (
+    <div className={`menu-well${selectable ? ' selectable' : ''}`}>
+      {rows.map(([name, value, { meter, warn, title } = {}]) => (
+        <Fragment key={name}>
+          <span className="well-name" title={title}>{name}</span>
+          <span className={`well-value${meter != null ? ' metered' : ''}${warn ? ' warn' : ''}`} title={title}>
+            {links?.[name] ? (
+              <a className={focus === `${LINK_PREFIX}${links[name]}` ? 'focused' : ''} href={links[name]} target="_blank" rel="noreferrer">
+                {value}
+              </a>
+            ) : (
+              value
+            )}
+            {meter != null && <span className="menu-meter"><span style={{ width: `${meter * 100}%` }} /></span>}
+          </span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The Performance panel (threejs-ui; perf.js), between Options and Debug: its gauge button opens and closes
+ * it, pausing nothing and leaving Options as it is; open, a well of live figures. Resized from its bottom-right corner.
+ */
+function PerformancePanel({ engine, s }) {
+  useSyncExternalStore(subscribePerf, getPerf); // (drawn again as figures come)
+  const panelRef = useRef(null);
+  const [size, grip] = usePanelSize('performancePanel', panelRef);
+  const { open, title, toggle, items } = engine.performanceModel();
+  const lit = engine.isMenuOpen(s) && s.menuFocus === PERFORMANCE_TOGGLE; // (the last step of Options')
+  return (
+    <aside className={`side-panel ${open ? 'performance-panel' : 'collapsed'}`} ref={panelRef} style={open ? size : undefined}>
+      {open && <ResizeGrip place="grip-bottom-right" title="Drag to resize (double-click: reset)" {...grip} />}
+      <header className="side-header">
+        <button className={`btn side-toggle${lit ? ' focused' : ''}`} title="Performance" aria-label={toggle.label} aria-expanded={open} onClick={blurThen(() => engine.togglePerformance())}>
+          <img src={menuItemIconURL('performance')} alt="" draggable={false} />
+        </button>
+        {open && <h2>{title}</h2>}
+      </header>
+      {open && (
+        <div className="side-body menu-items">
+          {items.map((it) => <Well key={it.id} rows={it.well} />)}
+        </div>
+      )}
+    </aside>
+  );
 }
 
 /**
@@ -414,9 +488,8 @@ function PopGraph({ history, version, view, iconStyle }) {
 }
 
 /**
- * Options → Debug (browser): a side panel under Options, the next row of the left column. Its
- * terminal button opens and closes it (closed, only the button shows); open, Performance (FPS
- * and timings), the Inspector (the selected / targeted block's properties) and Logging (the
+ * Options → Other → Debug (browser): a side panel under Performance, the next row of the left column. Its
+ * terminal button opens and closes it (closed, only the button shows); open, Graphs, the Inspector (the selected / targeted block's properties) and Logging (the
  * recent console log) each open beneath their buttons.
  * Resized from its bottom-right corner (double-click resets). Polls the engine a few times a
  * second rather than every frame.
@@ -501,27 +574,20 @@ function DebugPanel({ engine }) {
                 )}
               </div>
             )}
-            {it.section.items.map((sub) =>
-              sub.slider ? (
-                <label key={sub.id} className="btn menu-btn menu-slider">
-                  <img className="menu-icon" src={menuItemIconURL(sub.icon)} alt="" draggable={false} />
-                  <MenuLabel text={sub.label} />
-                  <input
-                    type="range"
-                    min={sub.slider.min}
-                    max={sub.slider.max}
-                    step={sub.slider.step}
-                    value={sub.slider.value}
-                    onChange={(e) => engine._setSlider(sub.id, Number(e.target.value))}
-                  />
-                </label>
-              ) : (
-                <button key={sub.id} className="btn menu-btn" onClick={tickThen(() => engine.resetDockTune())}>
-                  <img className="menu-icon" src={menuItemIconURL(sub.icon)} alt="" draggable={false} />
-                  <MenuLabel text={sub.label} />
-                </button>
-              ),
-            )}
+            {it.section.items.map((sub) => (
+              <label key={sub.id} className="btn menu-btn menu-slider">
+                <img className="menu-icon" src={menuItemIconURL(sub.icon)} alt="" draggable={false} />
+                <MenuLabel text={sub.label} />
+                <input
+                  type="range"
+                  min={sub.slider.min}
+                  max={sub.slider.max}
+                  step={sub.slider.step}
+                  value={sub.slider.value}
+                  onChange={(e) => engine._setSlider(sub.id, Number(e.target.value))}
+                />
+              </label>
+            ))}
           </DebugSection>
         ))}
       </div>
@@ -548,33 +614,41 @@ function ControlsGuide({ s }) {
 }
 
 /**
- * The Control menu, in the top-right corner (its XR twin, on the right controller):
- * its eye button shows it or hides all but the button (remembered); its title says who you are,
- * Observer or, under Creature controls, the controlled creature's type; the selected creature's
- * actions, when it has any (Eat: the button for it on the input in use, and the blocks it could
+ * The Edit panel, in the top-right corner (its XR twin, on the right controller): its pencil
+ * button shows it or hides all but the button (remembered); the selected creature's actions, when it has any (Eat: the button for it on the input in use, and the blocks it could
  * eat; Excrete: the button and the block that would come out; clicking one does it); under
- * Observer controls, a Tools dropdown showing the current tool, which opens the tool selector
- * beneath it in a dark well (like the Inspector's). Resized from its bottom-left corner (double-click resets).
+ * Observer controls, a Block dropdown showing the current one, which opens the blocks (and Select,
+ * Delete) beneath it in a dark well (like the Inspector's). Opened or clicked in, it has the
+ * controls' focus (state.editing: the game paused, the rest dimmed; Engine.focusEdit). Resized from its bottom-left corner (double-click resets).
  */
 function RightPanel({ engine, s }) {
   const open = s.rightHudOpen;
   const panelRef = useRef(null);
   const [size, grip] = usePanelSize('rightPanel', panelRef, -1);
-  const eye = (
+  // lit by the keys or the gamepad: scrolled into view
+  useEffect(() => {
+    if (s.editing) panelRef.current?.querySelector('.focused')?.scrollIntoView({ block: 'nearest' });
+  }, [s.editing, s.menuFocus]);
+  // a control's: which one it is, whether it's lit, what a click does
+  const control = (id, className) => ({
+    'data-edit-id': id,
+    className: `${className}${s.editing && s.menuFocus === id ? ' focused' : ''}`,
+    onClick: blurThen(() => engine.editAction(id)),
+  });
+  const pencil = (
     <button
-      className="btn side-toggle"
-      title={open ? 'Hide' : 'Show'}
-      aria-label={open ? 'Hide the panel' : 'Show the panel'}
+      {...control(EDIT_TOGGLE, 'btn side-toggle')}
+      title="Edit (Tab)"
+      aria-label={open ? 'Close Edit' : 'Edit'}
       aria-expanded={!!open}
-      onClick={blurThen(() => engine.toggleRightHud())}
     >
-      <img src={menuItemIconURL('eye')} alt="" draggable={false} />
+      <img src={menuItemIconURL('edit')} alt="" draggable={false} />
     </button>
   );
   if (!open) {
     return (
       <aside className="side-panel collapsed">
-        <header className="side-header">{eye}</header>
+        <header className="side-header">{pencil}</header>
       </aside>
     );
   }
@@ -584,9 +658,9 @@ function RightPanel({ engine, s }) {
   const style = { materials: s.materials, smooth: s.smoothRendering };
   const blockIcon = (type) => toolIconURL(TOOLS.find((t) => t.block === type) ?? { id: type, block: type }, 64, style);
   // an action: its button's glyph, its name, the blocks it concerns at the right
-  const action = (name, tokens, types, run) => {
+  const action = (id, name, tokens, types) => {
     return (
-      <button className="btn menu-btn action-btn" onClick={blurThen(run)}>
+      <button {...control(id, 'btn menu-btn action-btn')}>
         <ActionGlyph tokens={tokens} />
         <span className="label"><span className="name">{name}</span></span>
         <span className="action-blocks">
@@ -600,20 +674,27 @@ function RightPanel({ engine, s }) {
   };
   const body = tools || eat.length > 0 || excrete || mate.length > 0;
   return (
-    <aside className="side-panel right-panel" ref={panelRef} style={size}>
+    <aside
+      className="side-panel right-panel"
+      ref={panelRef}
+      style={size}
+      onClick={(e) => {
+        if (body && !e.target.closest('[data-edit-id], .resize-grip')) engine.focusEdit(); // (a click between its controls: the focus)
+      }}
+    >
       <ResizeGrip place="grip-bottom-left" title="Drag to resize (double-click: reset)" {...grip} />
       <header className={`side-header${body ? '' : ' alone'}`}>
-        {eye}
-        <h2>{engine.rightHudTitle(s)}</h2>
+        {pencil}
+        <h2>Edit</h2>
       </header>
       {body && (
         <div className="side-body menu-items">
           {tools && <>
-          {/* the Tool dropdown: the use-the-tool button's glyph, "Tool", the current tool (its icon, its name) */}
-          <button className="btn menu-btn action-btn" aria-expanded={!!s.toolsOpen} onClick={tickThen(() => engine.toggleToolsOpen())}>
-            <ActionGlyph tokens={glyphs.tool} />
+          {/* the Block dropdown: this world's cell shape, "Block", the current block or tool (its icon, its name) */}
+          <button {...control('tools', 'btn menu-btn action-btn')} aria-expanded={!!s.toolsOpen}>
+            <img className="menu-icon" src={menuItemIconURL(GRID_ICONS[s.gridMode])} alt="" draggable={false} />
             <span className="label">
-              <span className="name">Tool:</span>
+              <span className="name">Block:</span>
               <span className="value tool-value">
                 <img className="menu-icon" src={toolIconURL(TOOLS[s.toolIndex], 64, style)} alt="" draggable={false} />
                 {engine.toolLabel(s)}
@@ -627,9 +708,8 @@ function RightPanel({ engine, s }) {
                 {TOOLS.map((t, i) => (
                   <button
                     key={t.id}
-                    className={`slot${i === s.toolIndex ? ' selected' : ''}`}
+                    {...control(`tool:${i}`, `slot${i === s.toolIndex ? ' selected' : ''}`)}
                     title={t.label}
-                    onClick={blurThen(() => engine.selectTool(i))}
                   >
                     <img src={toolIconURL(t, 96, { materials: s.materials, smooth: s.smoothRendering })} alt={t.label} draggable={false} />
                   </button>
@@ -639,9 +719,9 @@ function RightPanel({ engine, s }) {
           )}
           </>}
           {/* what the selected creature can do now: at the bottom */}
-          {eat.length > 0 && action('Consume', glyphs.eat, eat, () => engine.selectedEat())}
-          {excrete && action('Excrete', glyphs.excrete, [excrete], () => engine.selectedExcrete())}
-          {s.actions.mate?.length > 0 && action('Mate', glyphs.mate, s.actions.mate, () => engine.selectedMate())}
+          {eat.length > 0 && action('eat', 'Consume', glyphs.eat, eat)}
+          {excrete && action('excrete', 'Excrete', glyphs.excrete, [excrete])}
+          {s.actions.mate?.length > 0 && action('mate', 'Mate', glyphs.mate, s.actions.mate)}
         </div>
       )}
     </aside>
@@ -760,6 +840,7 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
         {renderItem(it)}
         {it.section.open && (
           <div className="menu-section">
+            {it.section.rows && <Well rows={it.section.rows} links={it.section.links} focus={s.menuFocus} selectable />}
             {it.section.items.map(renderEntry)}
             {it.section.table && <div className="controls-guide"><ControlsGuide s={s} /></div>}
           </div>

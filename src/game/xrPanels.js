@@ -1,3 +1,4 @@
+import { drawWell, layoutWell } from './wellCanvas.js';
 import { GRAPH_SERIES, drawPopGraph } from './popGraph.js';
 import * as THREE from 'three';
 import { TOOLS } from './tools.js';
@@ -5,7 +6,7 @@ import { drawToolIcon, roundRect } from './icons.js';
 import { drawMenuItemIcon } from './menuIcons.js';
 import { CONTROL_SCHEMAS, guideControls } from './controls.js';
 import { controlsGuide, guideImage } from './controlsGuide.js';
-import { splitLabel } from './menu.js';
+import { GRID_ICONS, splitLabel } from './menu.js';
 import { gridMode } from './lattice.js';
 /** The rows of the Controls table of control schema `table` (id). */
 /** The Controls guide of control schema `table` (id) for input `input` (threejs-ui's controlsGuide.js). */
@@ -13,7 +14,7 @@ const guideOf = (table, input) => controlsGuide(input ?? 'xr', guideControls(CON
 /** That guide's height drawn `w` px wide, and the gap after it. */
 const guideHeight = (section, w) => {
   const g = guideOf(section.table, section.input);
-  return Math.round((w * g.height) / g.width) + BUTTON_GAP;
+  return Math.round(((w - 2 * WELL_PAD) * g.height) / g.width) + 2 * WELL_PAD + BUTTON_GAP; // (in a well, padded)
 };
 import { drawCell, cellWidth } from './inputIcons.js';
 
@@ -208,7 +209,7 @@ class CanvasPanel {
 }
 
 const RESIZE_GRIP_M = 0.022; // a panel's resize handle: a square this wide in its corner
-const PX_TO_M = 0.17 / 1000; // the Control menu's pixel density (the others match it docked: see Engine's XR_PANELS)
+const PX_TO_M = 0.17 / 1000; // the Edit panel's pixel density (the others match it docked: see Engine's XR_PANELS)
 
 const SLOT = 104, SLOT_GAP = 14;
 
@@ -224,7 +225,7 @@ const TITLE_FONT = (panel) => `700 ${Math.round(TITLE_MM * panel.pxPerMm)}px sys
 function panelFrame(ctx, panel, box, highlight = false) {
   const k = panel.pxPerMm, line = FRAME_LINE_MM * k * (highlight ? 2 : 1);
   roundRect(ctx, box.x + line / 2, box.y + line / 2, box.w - line, box.h - line, FRAME_RADIUS_MM * k);
-  ctx.fillStyle = 'rgba(18, 22, 30, 0.62)';
+  ctx.fillStyle = 'rgba(12, 16, 28, 0.9)';
   ctx.fill();
   ctx.strokeStyle = highlight ? '#9cc8ff' : 'rgba(255,255,255,0.22)';
   ctx.lineWidth = line;
@@ -246,8 +247,8 @@ function toggleButton(ctx, panel, icon, hot) {
   drawMenuItemIcon(ctx, icon, b.x + b.w / 2, b.y + b.h / 2, b.w * 0.66);
 }
 
-// the Control menu's layout (px): its header (the eye button, the title), the actions (Eat, Excrete:
-// up to two rows), the Tools dropdown, then (open) the tools' well beneath it, indented
+// the Edit panel's layout (px): its header (the pencil button, the title), the actions (Eat, Excrete:
+// up to two rows), the Block dropdown, then (open) the tools' well beneath it, indented
 // (sizes match Options': its rows are as tall as Options' buttons, its title and text as big, as seen docked)
 const RH_PAD = 24, RH_BTN = 60, RH_HEAD = RH_PAD + RH_BTN + 29, RH_ROW = 67, RH_GAP = 11, RH_INDENT = 40, RH_WELL_PAD = 18;
 const RH_ROW_RADIUS = 21, RH_ROW_PAD = 21, RH_ICON = 44, RH_TITLE_GAP = 23;
@@ -258,12 +259,11 @@ const RH_MIN_PER_ROW = 3, RH_START_PER_ROW = 5; // tools to a row: at least, and
 const RH_FONT = '500 32px system-ui, -apple-system, Segoe UI, sans-serif';
 
 /**
- * Control menu (docked on the right controller at first), like the windowed Control menu: an eye button that
- * shows or hides the rest (hidden: only the button), the title (Observer, or the controlled
- * creature's type), the selected creature's actions when it has any (Eat: the button for it
+ * The Edit panel (docked on the right controller at first), like the windowed one: a pencil button that
+ * shows or hides the rest (hidden: only the button), the selected creature's actions when it has any (Eat: the button for it
  * and the blocks it could eat; Excrete: the button and the block that would come out; the
- * trigger on one does it), and, under Observer controls, a Tools dropdown showing the current
- * tool (a message instead, for a moment) that opens the tool selector beneath it, in a dark well.
+ * trigger on one does it), and, under Observer controls, a Block dropdown showing the current
+ * block or tool (a message instead, for a moment) that opens the tool selector beneath it, in a dark well.
  * The plane keeps its full size; what isn't drawn is clear. Resizing changes its width (how many
  * tools to a row); its height follows.
  */
@@ -288,15 +288,15 @@ export class RightHudPanel extends CanvasPanel {
   }
 
   /**
-   * d = { open, title, actions ({ eat: [block types], excrete: block type | null }), glyphs (the
+   * d = { open, actions ({ eat: [block types], excrete: block type | null }), glyphs (the
    * input glyphs for them: { eat, excrete }, inputIcons.js tokens), tools (the dropdown shows:
    * Observer controls), toolsOpen (its selector shows), toolIndex, label (the tool's name),
    * message (instead of it, for a moment), style (the icons' look: { materials, smooth }, see
    * drawToolIcon), hover ('toggle', 'eat', 'excrete', 'tools', a tool slot's index, or null) }.
    */
   draw(d) {
-    const { open, title, actions = { eat: [], excrete: null, mate: [] }, glyphs, tools, toolsOpen, toolIndex, label, message, style = {}, hover = null } = d;
-    const sig = `${open}|${title}|${actions.eat.join(',')}|${actions.excrete}|${(actions.mate ?? []).join(',')}|${tools}|${toolsOpen}|${toolIndex}|${label}|${message || ''}|${style.materials}|${!!style.smooth}|${hover}|${gridMode()}|${this.perRow}|${this.corner}|${this.handleHot}`; // (icons show the grid's block shape)
+    const { open, actions = { eat: [], excrete: null, mate: [] }, glyphs, tools, toolsOpen, toolIndex, label, message, style = {}, hover = null } = d;
+    const sig = `${open}|${actions.eat.join(',')}|${actions.excrete}|${(actions.mate ?? []).join(',')}|${tools}|${toolsOpen}|${toolIndex}|${label}|${message || ''}|${style.materials}|${!!style.smooth}|${hover}|${gridMode()}|${this.perRow}|${this.corner}|${this.handleHot}`; // (icons show the grid's block shape)
     if (sig === this._last) return;
     this._last = sig;
     this.isOpen = open;
@@ -306,7 +306,7 @@ export class RightHudPanel extends CanvasPanel {
     ctx.clearRect(0, 0, W, H);
     this.rows = [];
     this.slotsY = null;
-    // laid out top to bottom: the Tool dropdown and its well (when open), then what the
+    // laid out top to bottom: the Block dropdown and its well (when open), then what the
     // selected creature can do now (Consume, Excrete) at the bottom
     let y = RH_HEAD;
     const rowAt = (id) => {
@@ -326,7 +326,7 @@ export class RightHudPanel extends CanvasPanel {
     const panelH = !open ? RH_BTN + 2 * RH_PAD : this.rows.length ? y - RH_GAP + RH_PAD : RH_BTN + 2 * RH_PAD;
     this.box = { x: 0, y: 0, w: panelW, h: Math.min(H, panelH) };
     panelFrame(ctx, this, this.box);
-    // the eye button
+    // the pencil button
     const b = this.button;
     // a row: like Options' buttons
     const pressable = (x, y, w, h, hot) => {
@@ -337,14 +337,14 @@ export class RightHudPanel extends CanvasPanel {
       ctx.lineWidth = hot ? 4 : 2;
       ctx.stroke();
     };
-    toggleButton(ctx, this, 'eye', hover === 'toggle');
+    toggleButton(ctx, this, 'edit', hover === 'toggle');
     if (!open) return void (this.texture.needsUpdate = true);
     this._drawResizeHandle(ctx);
-    ctx.fillStyle = '#e8ecf2';
+    ctx.fillStyle = '#e8ecf6';
     ctx.font = TITLE_FONT(this);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(fit(ctx, title, W - (b.x + b.w + RH_TITLE_GAP) - RH_PAD), b.x + b.w + RH_TITLE_GAP, b.y + b.h / 2);
+    ctx.fillText(fit(ctx, 'Edit', W - (b.x + b.w + RH_TITLE_GAP) - RH_PAD), b.x + b.w + RH_TITLE_GAP, b.y + b.h / 2);
     // an action: its button's glyph, its name, the blocks it concerns at the right
     const actionRow = (r, name, tokens, types) => {
       const cy = r.y + r.h / 2;
@@ -353,7 +353,7 @@ export class RightHudPanel extends CanvasPanel {
       drawCell(ctx, tokens, r.x + RH_ROW_PAD, cy, gh);
       const gx = r.x + RH_ROW_PAD + cellWidth(ctx, tokens, gh) + 17;
       ctx.font = RH_FONT;
-      ctx.fillStyle = '#e8ecf2';
+      ctx.fillStyle = '#e8ecf6';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(name, gx, cy);
@@ -367,22 +367,22 @@ export class RightHudPanel extends CanvasPanel {
     if (excreteRow) actionRow(excreteRow, 'Excrete', glyphs.excrete, [actions.excrete]);
     if (mateRow) actionRow(mateRow, 'Mate', glyphs.mate, actions.mate);
     if (toolsRow) {
-      // the Tool dropdown: the use-the-tool button's glyph, "Tool", at the right the current tool
+      // the Block dropdown: this world's cell shape, "Block", at the right the current block or tool
       // (its icon left of its name; a message instead, for a moment), the chevron
       const r = toolsRow, cy = r.y + r.h / 2;
       pressable(r.x, r.y, r.w, r.h, hover === 'tools');
       const gh = RH_ICON;
-      drawCell(ctx, glyphs.tool, r.x + RH_ROW_PAD, cy, gh);
-      const tx = r.x + RH_ROW_PAD + cellWidth(ctx, glyphs.tool, gh) + 17;
+      drawMenuItemIcon(ctx, GRID_ICONS[gridMode()], r.x + RH_ROW_PAD + gh / 2, cy, gh);
+      const tx = r.x + RH_ROW_PAD + gh + 17;
       ctx.font = RH_FONT;
-      ctx.fillStyle = '#e8ecf2';
+      ctx.fillStyle = '#e8ecf6';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Tool:', tx, cy);
+      ctx.fillText('Block:', tx, cy);
       const chevron = RH_ICON, valueRight = r.x + r.w - RH_ROW_PAD - chevron - 17, icon = RH_ICON;
-      const room = valueRight - (tx + ctx.measureText('Tool: ').width);
+      const room = valueRight - (tx + ctx.measureText('Block: ').width);
       ctx.textAlign = 'right';
-      ctx.fillStyle = message ? '#ffd166' : '#e8ecf2';
+      ctx.fillStyle = message ? '#ffd166' : '#e8ecf6';
       const text = fit(ctx, message || label, message ? room : room - icon - 10);
       ctx.fillText(text, valueRight, cy);
       if (!message) drawToolIcon(ctx, TOOLS[toolIndex], valueRight - ctx.measureText(text).width - 10 - icon / 2, cy, icon, style);
@@ -415,7 +415,7 @@ export class RightHudPanel extends CanvasPanel {
     this.texture.needsUpdate = true;
   }
 
-  /** uv from a raycast hit -> 'toggle' (the eye button), 'eat' / 'excrete' (an action), 'tools' (the dropdown), the index of the tool slot under it, or null. */
+  /** uv from a raycast hit -> 'toggle' (the pencil button), 'eat' / 'excrete' (an action), 'tools' (the dropdown), the index of the tool slot under it, or null. */
   hitTest(uv) {
     const px = uv.x * this.canvas.width, py = (1 - uv.y) * this.canvas.height;
     const inside = (q, m = 0) => px >= q.x - m && px <= q.x + q.w + m && py >= q.y - m && py <= q.y + q.h + m;
@@ -457,7 +457,7 @@ const SLIDER_TRACK = 280; // a slider's track: as long in every slider (the wind
 // grows into the room the panel has
 const WELL_PAD = 18, KV_ROW = 42, LOG_LINE = 36, LOG_MIN_LINES = 6;
 const KV_FONT = '600 28px system-ui, -apple-system, Segoe UI, sans-serif', MONO_FONT = '400 27px ui-monospace, Consolas, monospace';
-const LOG_COLORS = { log: '#e8ecf2', info: '#9cc8ff', warn: '#ffd166', error: '#ff8a80' };
+const LOG_COLORS = { log: '#e8ecf6', info: '#9cc8ff', warn: '#ffd166', error: '#ff8a80' };
 /** A section's readouts' height: its key / value box, its log box (`logLines` lines). */
 const wellHeight = (section, logLines) =>
   (section.rows ? 2 * WELL_PAD + section.rows.length * KV_ROW + BUTTON_GAP : 0) +
@@ -477,6 +477,7 @@ function well(ctx, x, y, w, h) {
   ctx.stroke();
 }
 
+const METER_EASE = 6; // per second: how quickly a well's bar closes on its value
 const MENU_PAD = 26, MENU_BTN = 64; // the gear button: inset from the panel's corner, and its size
 const MENU_LIMITS = { minWidth: 0.22, maxWidth: 0.6, minHeight: 0.15, maxHeight: 0.85 }; // the visible panel (m, at scale 1)
 
@@ -485,11 +486,12 @@ const MENU_LIMITS = { minWidth: 0.22, maxWidth: 0.6, minHeight: 0.15, maxHeight:
  * (pausing) or closes it, the menu's title beside it, then the menu. Closed, only the button
  * shows. Docked on the left controller at first (see Engine's XR panels). Resizing sets its
  * width and how tall it may get; a menu taller than that scrolls (scrollBy).
- * The template for the other menus drawn from a model (Debug: DebugPanel): `icon`, its button's.
+ * The template for the other menus drawn from a model (Performance, Debug: SidePanel): `icon`, its
+ * button's; `pxW`, `pxH`: its canvas at first.
  */
 export class MenuPanel extends CanvasPanel {
-  constructor(icon = 'gear', name = 'xr-menu') {
-    super(954, 1760, MENU_WIDTH_M); // same pixel density as before (800 px per 0.26 m); tall enough for Options with Controls open
+  constructor(icon = 'gear', name = 'xr-menu', pxW = 954, pxH = 1760) {
+    super(pxW, pxH, (MENU_WIDTH_M * pxW) / 954); // same pixel density as before (800 px per 0.26 m); tall enough for Options with Controls open
     this.mesh.name = name;
     this.icon = icon;
     this.material.depthTest = false;
@@ -501,7 +503,21 @@ export class MenuPanel extends CanvasPanel {
     this.scroll = 0; // px the menu is scrolled down
     this.view = null; // where the menu shows (canvas px: { y0, y1 }); out of it is hidden
     this.rects = [];
+    this.meters = new Map(); // a well's bars (Performance's) as drawn, by row name: eased toward their values (_easeMeters)
     this._last = '';
+  }
+
+  /** Each frame: the wells' bars ease toward their values, redrawn while they move. */
+  _easeMeters(model) {
+    const now = performance.now(), dt = Math.min(0.1, (now - (this._metersAt ?? now)) / 1000);
+    this._metersAt = now;
+    for (const [name, , { meter } = {}] of model?.items.flatMap((it) => it.well ?? []) ?? []) {
+      if (meter == null) continue;
+      const shown = this.meters.get(name) ?? meter;
+      const next = Math.abs(meter - shown) < 0.002 ? meter : shown + (meter - shown) * (1 - Math.exp(-dt * METER_EASE));
+      if (next !== shown) this._last = '';
+      this.meters.set(name, next);
+    }
   }
 
   /** Scrolls the menu just far enough that item `id` shows (a thumbstick stepped onto it). */
@@ -522,6 +538,7 @@ export class MenuPanel extends CanvasPanel {
    * at, or 'toggle'; `highlight`: a bright rim (held or pointed at).
    */
   draw(model, hoverId, highlight = false) {
+    this._easeMeters(model);
     // (a log counts by its version: its lines aren't compared every frame)
     const sig = JSON.stringify([model, hoverId, highlight, Math.round(this.scroll), this.canvas.width, this.canvas.height, this.corner, this.handleHot], (k, v) => (k === 'log' || k === 'graph' ? undefined : v)); // (the log and graph change with logVersion / graphVersion)
     if (sig === this._last) return;
@@ -575,6 +592,7 @@ export class MenuPanel extends CanvasPanel {
   /** The height of `items` drawn `w` wide: their buttons, open dropdowns' choices and open sections. */
   _itemsHeight(ctx, items, w) {
     return items.reduce((sum, it) => {
+      if (it.well) return sum + layoutWell(it.well, w).h + BUTTON_GAP;
       sum += BUTTON_H + BUTTON_GAP;
       if (it.dropdown?.open) {
         const { options } = it.dropdown;
@@ -582,7 +600,7 @@ export class MenuPanel extends CanvasPanel {
       }
       if (it.section?.open) {
         if (it.section.table) sum += guideHeight(it.section, w - OPTION_INDENT);
-        sum += wellHeight(it.section, this._logLength(it.section));
+        sum += it.section.wrap ? layoutWell(it.section.rows, w - OPTION_INDENT).h + BUTTON_GAP : wellHeight(it.section, this._logLength(it.section));
         sum += this._itemsHeight(ctx, it.section.items, w - OPTION_INDENT);
       }
       return sum;
@@ -600,10 +618,22 @@ export class MenuPanel extends CanvasPanel {
    */
   _drawItems(ctx, items, x, y, w, hoverId) {
     for (const it of items) {
+      if (it.well) {
+        // (Performance's readouts: a well of its own, nothing to press)
+        const laid = layoutWell(it.well, w);
+        drawWell(ctx, { x, y, w, h: laid.h }, laid, (name) => this.meters.get(name));
+        y += laid.h + BUTTON_GAP;
+        continue;
+      }
       y = this._drawItem(ctx, it, x, y, w, hoverId);
       if (it.dropdown?.open) y = this._drawOptions(ctx, it.dropdown.options, x + OPTION_INDENT, y, w - OPTION_INDENT, hoverId);
       if (it.section?.open) {
-        if (it.section.rows) y = this._drawRows(ctx, it.section.rows, x + OPTION_INDENT, y, w - OPTION_INDENT);
+        if (it.section.wrap) {
+          // (About: values wrapped onto as many lines as they take)
+          const laid = layoutWell(it.section.rows, w - OPTION_INDENT);
+          drawWell(ctx, { x: x + OPTION_INDENT, y, w: w - OPTION_INDENT, h: laid.h }, laid);
+          y += laid.h + BUTTON_GAP;
+        } else if (it.section.rows) y = this._drawRows(ctx, it.section.rows, x + OPTION_INDENT, y, w - OPTION_INDENT);
         if (it.section.graph) y = this._drawGraph(ctx, it.section, x + OPTION_INDENT, y, w - OPTION_INDENT);
         if (it.section.log) y = this._drawLog(ctx, it.section.log, x + OPTION_INDENT, y, w - OPTION_INDENT);
         y = this._drawItems(ctx, it.section.items, x + OPTION_INDENT, y, w - OPTION_INDENT, hoverId);
@@ -690,7 +720,7 @@ export class MenuPanel extends CanvasPanel {
    * this device can't use dimmed (and not pointable). Returns the next y.
    */
   _drawOptions(ctx, options, x, y, w, hoverId) {
-    const cols = optionColumns(ctx, options, w);
+    const cols = (this.optionCols = optionColumns(ctx, options, w)); // (kept for the stick's steps: engine.js _xrMenuStep)
     const ow = (w - (cols - 1) * OPTION_GAP) / cols;
     options.forEach((option, i) => {
       const ox = x + (i % cols) * (ow + OPTION_GAP), oy = y + Math.floor(i / cols) * (OPTION_H + OPTION_GAP);
@@ -731,10 +761,10 @@ export class MenuPanel extends CanvasPanel {
     rows.forEach(([k, v], i) => {
       const cy = y + WELL_PAD + (i + 0.5) * KV_ROW;
       ctx.font = KV_FONT;
-      ctx.fillStyle = 'rgba(232,236,242,0.6)';
+      ctx.fillStyle = 'rgba(232,236,246,0.6)';
       ctx.fillText(fit(ctx, k, keyW), x + WELL_PAD, cy);
       ctx.font = MONO_FONT;
-      ctx.fillStyle = '#e8ecf2';
+      ctx.fillStyle = '#e8ecf6';
       ctx.fillText(fit(ctx, v, x + w - WELL_PAD - vx), vx, cy);
     });
     return y + h + BUTTON_GAP;
@@ -760,11 +790,11 @@ export class MenuPanel extends CanvasPanel {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.font = KV_FONT;
-      ctx.fillStyle = '#e8ecf2';
+      ctx.fillStyle = '#e8ecf6';
       const label = `${s.name} `;
       ctx.fillText(fit(ctx, label, colW - 120), lx + 66, ly);
       ctx.font = MONO_FONT;
-      ctx.fillStyle = 'rgba(232,236,242,0.6)';
+      ctx.fillStyle = 'rgba(232,236,246,0.6)';
       ctx.fillText(String(now[s.id]), lx + 66 + Math.min(ctx.measureText(label).width + 4, colW - 120), ly);
     });
     return y + GRAPH_BOX_H + BUTTON_GAP;
@@ -780,12 +810,12 @@ export class MenuPanel extends CanvasPanel {
     ctx.font = MONO_FONT;
     const maxW = w - 2 * WELL_PAD;
     if (!log.length) {
-      ctx.fillStyle = 'rgba(232,236,242,0.6)';
+      ctx.fillStyle = 'rgba(232,236,246,0.6)';
       ctx.fillText('No log output yet', x + WELL_PAD, y + WELL_PAD + LOG_LINE / 2);
     }
     log.slice(-n).forEach((e, i) => {
       const cy = y + WELL_PAD + (i + 0.5) * LOG_LINE;
-      ctx.fillStyle = 'rgba(232,236,242,0.6)';
+      ctx.fillStyle = 'rgba(232,236,246,0.6)';
       const t = `${e.t} `;
       ctx.fillText(t, x + WELL_PAD, cy);
       const tw = ctx.measureText(t).width;
@@ -798,10 +828,11 @@ export class MenuPanel extends CanvasPanel {
   /** Options → Controls: the input in use drawn and labelled (controlsGuide.js), `w` wide from (x, y). Returns its bottom y. */
   _drawGuide(ctx, section, x, y, w) {
     const guide = guideOf(section.table, section.input);
-    const h = Math.round((w * guide.height) / guide.width);
+    const h = guideHeight(section, w) - BUTTON_GAP;
+    well(ctx, x, y, w, h);
     // (the image loads after the first draw: then drawn again)
-    const img = guideImage(guide, w, () => (this._last = ''));
-    if (img.complete && img.naturalWidth) ctx.drawImage(img, x, y, w, h);
+    const img = guideImage(guide, w - 2 * WELL_PAD, () => (this._last = ''));
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, x + WELL_PAD, y + WELL_PAD, w - 2 * WELL_PAD, h - 2 * WELL_PAD);
     return y + h;
   }
 
@@ -871,20 +902,14 @@ function fit(ctx, text, maxW) {
 }
 
 /**
- * Debug for XR, like the windowed Debug panel and drawn by the same template as Options
- * (MenuPanel) from the same model (debugModel.js): its button (top left) opens or closes it
- * (closed, only the button shows); open, the Performance, Inspector and Logging sections, each
- * a button that opens its readouts beneath it (shared with the windowed panel). Docked (on the
- * left controller at first) or free (see Engine's XR panels); resized from its corner handle
- * (bottom right free, top right docked). The log fills the room the panel has.
+ * Performance and Debug for XR, like the windowed panels and drawn by the same template as Options
+ * (MenuPanel) from the same models (perf.js, debugModel.js): the button (top left) opens or closes
+ * it (closed, only the button shows). Docked (on the left controller at first) or free (see
+ * Engine's XR panels); resized from its corner handle (bottom right free, top right docked).
+ * Debug's log fills the room the panel has.
  */
-export class DebugPanel extends MenuPanel {
-  constructor() {
-    super('debug', 'xr-debug');
-    this.mesh.visible = false;
-  }
-
-  /** The id of the control under `uv` ('toggle': the Debug button; a section's button), else null. */
+export class SidePanel extends MenuPanel {
+  /** The id of the control under `uv` ('toggle': the panel's button; a section's button), else null. */
   hitTest(uv) {
     if (this.onToggle(uv)) return 'toggle';
     return this.isOpen ? super.hitTest(uv) : null;

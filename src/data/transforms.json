@@ -6,7 +6,7 @@
     "trees": "connected blocks of `block` are a tree: it `drinks` settled Water beside it (gaining `drinkQuench` Quench for every block of it), has a thirst pang with `thirst.pangChance` a turn (each block losing `thirst.loss`), and with no Quench left a pang withers one of its `wither.blocks` into `wither.into` (sim.js stepWood)",
     "trees.grows": "what a watered tree grows, tried in order, the first that works wins: `place` 'clear' (a free cell touching only one solid block, the tree's own; blocks.json solid) or 'beside' (any free cell next to it); `minTreeSize`: the tree needs that many blocks; `chance`: rolled (none: always, if it fits); `treeBlocksEach`: the chance falls as the tree carries more of it, to 0 at one per that many tree blocks; `event`: a world event to send (events.json). A thirsty tree (Quench below `thirstyBelow` of full) drinks even with nowhere to grow",
     "drips": "every `every` turns, each `block` with `chance` puts a `drops` block in the cell below it (toward the origin), growing out of it (sim.js stepNimbus)",
-    "spawns": "rain (Options → Rain): every `every` turns a `block` appears `radiusCm` from the origin and falls in (sim.js stepRain)",
+    "spawns": "rain (Options → Other → Rain): every `every` turns a `block` appears `radiusCm` from the origin and falls in (sim.js stepRain)",
     "hatch": "a `block` (an Egg) hatches the creature inside it `turns` turns after it's laid or placed (sim.js stepEggs)",
     "death": "a creature (or one segment of it) at 0 HP `becomes` this, where it lies (World.die)"
   },

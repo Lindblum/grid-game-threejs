@@ -309,7 +309,7 @@ export function stepGroups(world) {
 }
 
 /**
- * Rain (Options → Rain; transforms.json spawns.rain), on turns that are a multiple of its
+ * Rain (Options → Other → Rain; transforms.json spawns.rain), on turns that are a multiple of its
  * `every`: picks a uniformly random point on the sphere of radius `radiusCm` around the origin
  * and puts its block (Water) in the lattice cell nearest to it (skipped if that cell is already
  * taken). The drop is its own detached group, so stepGroups makes it fall toward the origin on

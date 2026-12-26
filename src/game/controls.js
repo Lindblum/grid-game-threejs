@@ -26,15 +26,21 @@ const OBSERVER_CONTROLS = [
   },
   {
     action: 'Change tool',
-    mk: { g: ['key:←', 'key:→', 'sep:/', 'key:0–9'], t: 'Left / Right arrows, or 1–9 and 0 (Options → Creative on)' },
-    pad: { g: ['pad:LB', 'pad:RB'], t: 'Bumpers (LB / RB) (Options → Creative on)' },
-    xr: { g: ['xr:stick:R:x'], t: 'Right thumbstick left / right, or open the Control menu’s Tool dropdown and point at a tool (the left controller reaches it). Options → Creative on; off, the tool is Select. The right controller’s ball shows the tool: blue energy (Select), a red wireframe (Delete), or the block it places' },
+    mk: { g: ['key:←', 'key:→', 'sep:/', 'key:0–9'], t: 'Left / Right arrows, or 1–9 and 0 (Options → Other → Creative on)' },
+    pad: { g: ['pad:LB', 'pad:RB'], t: 'Bumpers (LB / RB) (Options → Other → Creative on)' },
+    xr: { g: ['xr:stick:R:x'], t: 'Right thumbstick left / right, or open the Edit panel’s Block dropdown and point at one (the left controller reaches it). Options → Other → Creative on; off, the tool is Select. The right controller’s ball shows the tool: blue energy (Select), a red wireframe (Delete), or the block it places' },
   },
   {
     action: 'Deselect',
     mk: { g: ['mouse:R'], t: 'Right click (without dragging): no critter selected any more (cancels the Select tool’s target)' },
     pad: { g: ['pad:X'], t: 'X: no critter selected any more (cancels the Select tool’s target)' },
     xr: { g: ['text:—'], t: 'Point the Select tool at empty space and pull the trigger' },
+  },
+  {
+    action: 'Edit',
+    mk: { g: ['key:Tab'], t: 'Tab, or click the pencil button (top right): the Edit panel, the game paused meanwhile. The arrows or WASD step through it, Enter or Space chooses, Tab or Esc closes it' },
+    pad: { g: ['pad:X'], t: 'X, with no critter selected: the Edit panel, the game paused meanwhile. The D-pad or left stick steps through it, A chooses, B closes it' },
+    xr: { g: ['text:the pencil'], t: 'Point at the pencil (Edit, on the right controller) and pull the trigger' },
   },
   {
     action: 'Consume (selected critter)',
@@ -108,8 +114,8 @@ const OBSERVER_CONTROLS = [
   {
     action: 'Debug panel',
     mk: { g: ['key:`', 'sep:/', 'key:~'], t: '` or ~ (the key left of 1): Debug panel on / off' },
-    pad: { g: ['text:—'], t: 'Options → Debug' },
-    xr: { g: ['text:—'], t: 'Options → Debug' },
+    pad: { g: ['text:—'], t: 'Options → Other → Debug' },
+    xr: { g: ['text:—'], t: 'Options → Other → Debug' },
   },
   {
     action: 'Direction guides',

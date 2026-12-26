@@ -155,7 +155,7 @@ const SIZE = 8.5; // label text
 const LINE = 10; // a label line's height
 const PAD = 2; // above and below a label's lines
 const GAP = 3; // between labels in a column
-const INK = '#e8ecf2';
+const INK = '#e8ecf6';
 const MUTED = '#9aa3b8';
 const DOT = '#9cc8ff';
 const SHAPE = `fill="rgba(255,255,255,0.06)" stroke="${MUTED}" stroke-width="1.4"`;

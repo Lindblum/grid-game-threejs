@@ -1,3 +1,4 @@
+import { LINK_PREFIX, openLink } from './about.js';
 import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { CameraCollider } from './cameraCollision.js';
@@ -14,20 +15,24 @@ import { EVENT_REACTIONS, fillTemplate } from './events.js';
 import { MAX_BREATH, MAX_QUENCH, MAX_SATE, canBreathe, needsOf, needsOfType, stepNeeds } from './needs.js';
 import { PainPulses } from './painPulses.js';
 import { HealthBars } from './healthBars.js';
+import { CreatureOutlines } from './outlines.js';
 import { BEHAVIOR, BUFF_TYPES, blockProps, canEat, canFly, canWalkOn, describeBuff, isSingleCreature, isChainCreature, isTranslucent } from './blocks.js';
 import { SELECT_GREEN } from './icons.js';
 import { GRID, NEIGHBOR_DIRS, cellKey, cmDist2, faceFromNormal, fromCm, gridMode, isValidCell, onGridChange, toCm } from './lattice.js';
 import { GRIDS } from './grids.js';
 import { EDGE_SHADE, MATERIALS, cellFaces, createBlockGeometry } from './geometry.js';
-import { ENERGY_BLUE, createTouchBallMaterial, touchBallTime } from './touchBall.js';
+import { createTouchBallMaterial, touchBallTime } from './touchBall.js';
 import {
   playPlace, playDelete, playTick, playResume, playPause, playLoad, playSave, playError, unlockAudio, setSoundVolume,
   playReady, playGo, playSfx, playWait, playAssign, playCreatureDone, playCreatureDeath,
   setListener, beginTurnSounds, endTurnSounds, cancelTurnSounds, setMusicLevel, MUSIC_LEVEL,
 } from './audio.js';
-import { RightHudPanel, MenuPanel, DebugPanel, ViewPanel } from './xrPanels.js';
-import { debugModel, DOCK_TUNE } from './debugModel.js';
-import { menuModel, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, sectionOf } from './menu.js';
+import { RightHudPanel, MenuPanel, SidePanel, ViewPanel } from './xrPanels.js';
+import { debugModel } from './debugModel.js';
+import { HeaderPlaque, lastWasTouch } from './headerLabel.js';
+import { PERFORMANCE_TOGGLE, getPerf, perfFrameEnd, perfFrameStart, performancePanel, setPerf, watchPerf } from './perf.js';
+import { stepCell } from './stepCell.js';
+import { menuModel, focusCells, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, pageFocusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
@@ -38,7 +43,7 @@ import { listSaves, readSave, writeSave, normalizeSaveName, timestampName } from
 /** Paused, frames keep being drawn for this many after anything changes (Engine.wake), then stop until the next change. */
 const WAKE_FRAMES = 30;
 const CM = 0.01; // world units are metres; lattice units are cm
-const FPS_WINDOW_MS = 500; // Debug → Performance: FPS is averaged over this long
+
 const COUNTDOWN_SECONDS = 3; // the page, New and Load all start with a T -3 … 0 countdown before play
 /** A turn's phases run until this much time (ms) has gone in a frame; the rest go on next frame (_continueTurn). */
 const TURN_SLICE_MS = 6;
@@ -141,16 +146,19 @@ const CLICK_MAX_MOVE_PX = 6;
 const DELETE_HOLD_MS = 450;
 const STEER_SCREEN_COS = 0.35;
 /**
- * XR panels (Options, Debug, the Control menu; see _layoutPanels): docked on a controller, they
+ * XR panels (Options, Performance, Debug, the Edit panel; see _layoutPanels): docked on a controller, they
  * stand side by side in its pointing frame (-Z forward, +Y up), their bottoms on
- * Debug → Docking's anchor (DOCK_TUNE), the first one's toggle button over the controller, tilted so their faces
+ * the dock's anchor (DOCK_ANCHOR), the first one's toggle button over the controller, tilted so their faces
  * tip up toward the eyes (as in xr-music-threejs).
  */
-const XR_PANEL_ORDER = ['options', 'debug', 'view', 'right'];
+const XR_PANEL_ORDER = ['options', 'performance', 'debug', 'view', 'right'];
 /** Docked on one controller, the panels stand stacked, top to bottom in this order (the last nearest the controller). */
-const XR_DOCK_STACK = ['options', 'right', 'debug', 'view'];
-/** Where the stack stands on the controller (its anchor, rotation, gap and scale) is Debug → Docking's (DOCK_TUNE; defaults as shipped). */
-const PANEL_DOCK_GAP = 0.008; // m between panels side by side in the gaze dock
+const XR_DOCK_STACK = ['options', 'right', 'performance', 'debug', 'view'];
+/** Where the stack stands on the left controller, in its pointing frame (threejs-ui's XR.md; mirrored on the right: X, yaw and roll negated): its anchor (m)… */
+const DOCK_ANCHOR = Object.freeze({ x: -0.01, y: 0.06, z: 0.02 });
+/** …and its turn (rad, YXZ): the top leaning forward, then rolled a little. */
+const DOCK_TURN = Object.freeze({ tilt: THREE.MathUtils.degToRad(-45), yaw: 0, roll: THREE.MathUtils.degToRad(5) });
+const PANEL_DOCK_GAP = 0.008; // m between docked panels
 const PANEL_DOCK_REACH = 0.12; // m: a held panel let go this near the other controller docks there
 const PANEL_TOUCH_REACH = 0.03; // m: a grip this near a panel's face takes it
 const PANEL_GROW_RATE = 12; // per second: a panel in the hand eases to its free size
@@ -176,16 +184,7 @@ const _panelWorld = new THREE.Matrix4();
 const _dockAnchor = new THREE.Vector3();
 const _dockTurn = new THREE.Quaternion();
 const _dockEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-const DOCK_TUNE_KEY = 'debugDockTune';
 const GRID_MODE_KEY = 'gridMode'; // localStorage: the grid mode of the last world, for the next page load
-/** Debug → Docking's values (DOCK_TUNE's units), as last set in this browser, else the defaults. */
-function loadDockTune() {
-  let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(DOCK_TUNE_KEY)) ?? {};
-  } catch {}
-  return Object.fromEntries(Object.entries(DOCK_TUNE).map(([k, spec]) => [k, typeof saved[k] === 'number' ? saved[k] : spec.default]));
-}
 /** Keyboard creature controls: each direction key as a left stick push ([right, down], like the gamepad's axes). */
 const KEY_STICK = {
   KeyW: [0, -1], ArrowUp: [0, -1],
@@ -196,47 +195,6 @@ const KEY_STICK = {
 /** XR: two right-trigger presses this close together (ms) on a creature are a double press (like a double-click). */
 const XR_DOUBLE_PRESS_MS = 400;
 const START_CAMERA = new THREE.Vector3(0.22, 0.26, 0.4).normalize().multiplyScalar(0.5); // 50 cm from origin
-
-/**
- * Select tool: a selected (or pointed-at) creature's soft, blurry outline round its perimeter. Each
- * of its blocks gets a sphere GLOW_RADIUS times the block's own size (a ball of the cell's volume),
- * drawn inside out (back faces), added on, brightest next to the body and fading to nothing at
- * the sphere's edge. The body (opaque, in front of each sphere's far side) hides all of it but the
- * part out past its silhouette: a halo, with no post-processing pass (so XR too).
- */
-const GLOW_RADIUS = 1.5;
-const GLOW_SPHERE = new THREE.SphereGeometry(1, 24, 16);
-
-function makeGlowMaterial(color, opacity) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity } },
-    vertexShader: `
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vView = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      varying vec3 vNormal;
-      varying vec3 vView;
-      void main() {
-        // facing the view: the middle of the sphere (by the body); edge-on: its rim, faded out
-        float facing = abs(dot(normalize(vNormal), normalize(vView)));
-        gl_FragColor = vec4(uColor, pow(facing, 1.5) * uOpacity);
-        #include <colorspace_fragment>
-      }`,
-    side: THREE.BackSide,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-}
 
 /** Thick wireframe of a block (the grid mode's cell) made from thin cylinders (visible in XR too). */
 function makeWireframe(color, radiusCm) {
@@ -283,6 +241,9 @@ function buildWireframe(group) {
   }
 }
 
+/** The Edit panel's own button (the pencil), as one of its controls (state.menuFocus). */
+export const EDIT_TOGGLE = 'edit';
+
 export class Engine {
   constructor(container) {
     this.container = container;
@@ -300,11 +261,12 @@ export class Engine {
       materials: 'procedural', // Options → Materials: 'solid', 'simple' or 'procedural' shaders (geometry.js MATERIALS)
       ambientOcclusion: true, // Options → Ambient Occlusion: darker corners between blocks
       speed: SPEED.default, // Options → Speed: 0x–4x (0x: stopped), where 1x is 60 turns a minute (sets the turn and animation length)
-      rain: true, // Options → Rain: random raindrops appear 1 m out every 10th turn
-      creative: true, // Options → Creative: the tools (blocks, Delete) can be picked; off, only Select (toolsAvailable)
+      rain: true, // Options → Other → Rain: random raindrops appear 1 m out every 10th turn
+      creative: true, // Options → Other → Creative: the tools (blocks, Delete) can be picked; off, only Select (toolsAvailable)
       showHealth: false, // Options → Display → Show Health: HP, Sate and Quench bars above every critter (healthBars.js)
       fog: true, // Options → Fog: Fog blocks are drawn (off: hidden, and the pointer passes through them)
-      debugMode: false, // Options → Debug: debug panel (HUD / XR tablet)
+      debugMode: false, // Options → Other → Debug: debug panel (HUD / XR tablet)
+      performanceOpen: false, // the Performance panel (perf.js), open or just its button; remembered
       brightness: BRIGHTNESS.default, // Options → Display → Brightness: a multiplier on the scene's lights (setBrightness)
       xrResolution: XR_RESOLUTION.default, // Options → Display → XR Resolution: the headset's framebuffer scale (setXRResolution)
       xrResolutionActive: null, // the XR session's own (fixed when it starts), while in one
@@ -322,7 +284,6 @@ export class Engine {
       textSize: TEXT_SIZE.default, // Options → Accessibility → Text Size: the page UI's text, a multiplier
       textSizeDragged: null, // ...while its slider's dragged: only its label shows it, till it's let go (dragTextSize)
       graphView: loadGraphView(), // Debug → Graphs: its zoom (popGraph.js GRAPH_VIEW)
-      dockTune: loadDockTune(), // Debug → Docking: where XR panels dock on a controller (see DOCK_TUNE)
       controllerGuide: false, // Options → Accessibility → XR Control Guides: XR labels beside the controllers' buttons (_guideTexts)
       directionGuides: true, // Options → Accessibility → Direction Guides (or G): Creature controls' step lines and dots, and aimed Eat / Excrete's
       viewInternal: false, // Options → Accessibility → View Internal: the selected / controlled creatures see-through, their inventories inside
@@ -344,18 +305,20 @@ export class Engine {
       domOverlay: false, // the XR session shows the page's UI over the view (XR: Phone AR, see screenUI)
       xrVR: false, // browser supports immersive-vr, e.g. PC Chrome with a headset over Link
       blockCount: 0,
-      rightHudOpen: true, // the Control menu / HUD (its eye button): shown, or only the button
-      toolsOpen: true, // its Tools dropdown: open (the tool selector shows) or closed
-      // what the selected creatures could do right now (the Control menu's actions; _updateActions):
+      rightHudOpen: true, // the Edit panel (its pencil button): shown, or only the button
+      editing: false, // windowed: the Edit panel has the controls' focus, the game paused (paused, with this off: Options is open)
+      toolsOpen: true, // its Block dropdown: open (the tools show) or closed
+      // what the selected creatures could do right now (the Edit panel's actions; _updateActions):
       // eat (the distinct block types next to them they could eat), excrete (the block type that
       // would come out, with somewhere for it to go); input: which glyphs to show ('mk', 'pad', 'xr')
       actions: { eat: [], excrete: null, mate: [] },
       inputDevice: 'mk',
+      touchInput: false, // ...'mk' being a finger on a touch screen (the Header Label's icon)
       toast: null,
       gamepadAim: false, // aiming with a gamepad (crosshair at screen centre)
       menuFocus: MENU_TOGGLE, // id of the menu item focused with the keys or the gamepad (the gear, as the page starts)
       dropdown: null, // the menu dropdown whose list is open ('new' | 'view' | 'background'), see menu.js
-      section: null, // the Options section open beneath its button ('file' | 'controls' | 'display' | 'accessibility'), see menu.js
+      section: null, // the Options section open beneath its button ('file' | 'controls' | 'display' | 'accessibility' | 'other' | 'about'), see menu.js
       selectPhase: 'select', // Select tool: 'select' (pick a creature) or 'target' (pick where it walks)
     };
     this._toastId = 0;
@@ -380,6 +343,7 @@ export class Engine {
     this._initRenderer();
     this._initScene();
     this._initXR();
+    setPerf({ renderer: this.renderer });
     this._bindEvents();
     this._detectXR();
     this._applyOptions(loadOptionsCookie()); // Options saved last time (cookie), if any
@@ -408,6 +372,7 @@ export class Engine {
    * at its own refreshes. An XR session, or a hidden page, always waits for its frames.
    */
   _applyVSync() {
+    setPerf({ vsync: this.state.vsync });
     const free = !this.state.vsync && !this.renderer.xr.isPresenting;
     if (this._loopFree === free) return;
     this._loopFree = free;
@@ -449,7 +414,7 @@ export class Engine {
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
+  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'performanceOpen', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -461,12 +426,36 @@ export class Engine {
     }
   }
 
-  /** Options → Debug, or ` / ~ while playing: the Debug panel (XR: the debug tablet) on / off; remembered. */
+  /** Options → Other → Debug, or ` / ~ while playing: the Debug panel (XR: the debug tablet) on / off; remembered. */
   toggleDebug() {
     const on = !this.state.debugMode;
     this.setState({ debugMode: on });
     this._saveOptions(); // (the menu saves on leaving Options; the key saves at once)
     console.info(`Debug mode ${on ? 'on' : 'off'}`);
+  }
+
+  /** The Performance panel's button: opens or closes it, all else (a pause, an open menu) left as it is; remembered. */
+  togglePerformance() {
+    playTick();
+    this.setState({ performanceOpen: !this.state.performanceOpen });
+    watchPerf(this.state.performanceOpen);
+    this._saveOptions();
+  }
+
+  /** The Performance panel's model (perf.js's, and the game's own rows), made afresh only as new figures come. */
+  performanceModel() {
+    const perf = getPerf(), open = this.state.performanceOpen, was = this._perfModel;
+    if (was?.stats === perf.stats && was.model.open === open) return was.model;
+    const ms = (v, digits) => (v == null ? '–' : `${v.toFixed(digits)} ms`);
+    const animMs = perf.stats && this._animFrames ? this._animTotal / this._animFrames : null; // (over the figures' own second)
+    this._animTotal = this._animFrames = 0;
+    const rows = [
+      ['Turn', ms(this.turnMs, 1), { title: "Working out the last turn's actions (spread over several frames)" }],
+      ['Animation', ms(animMs, 2), { title: 'Moving and animating the blocks each frame' }],
+    ];
+    const model = performancePanel({ open, perf, rows });
+    this._perfModel = { stats: perf.stats, model };
+    return model;
   }
 
   _saveOptions() {
@@ -505,7 +494,8 @@ export class Engine {
     // older cookies stored turns per minute (0–240); anything above the max multiplier is one of those
     if (typeof saved.speed === 'number') this.setSpeed(saved.speed > SPEED.max ? saved.speed / SPEED.turnsPerMinute : saved.speed);
     if (typeof saved.movementGuides === 'boolean' && !bool('directionGuides')) this.setState({ directionGuides: saved.movementGuides }); // (its old name)
-    for (const k of ['rain', 'creative', 'debugMode', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
+    for (const k of ['rain', 'creative', 'debugMode', 'performanceOpen', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
+    watchPerf(this.state.performanceOpen);
     if (typeof saved.textSize === 'number') this.setTextSize(saved.textSize);
     if (typeof saved.xrResolution === 'number') this.setXRResolution(saved.xrResolution);
     if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
@@ -653,12 +643,9 @@ export class Engine {
     this.deleteHL = makeWireframe('#ff2b2b', 0.045);
     this.deleteHL.scale.setScalar(1.05);
     root.add(this.placeHL, this.deleteHL);
-    // Select tool: green wireframes around selected creatures, a lighter one around a creature
-    // you could select, and the target cell's dot (plus its per-turn spreading copies)
-    this.selectHLs = []; // glow spheres (makeGlowMaterial): one per block of each selected creature…
-    this.hoverHLs = []; // …and, lighter, of a creature you could select
-    this._selectGlow = makeGlowMaterial(ENERGY_BLUE, 0.55); // (the XR touch balls' blue)
-    this._hoverGlow = makeGlowMaterial('#a6dcff', 0.35);
+    // Select tool: an outline round the selected creatures (yellow) and round one you could select (blue),
+    // and the target cell's dot (plus its per-turn spreading copies)
+    this.outlines = new CreatureOutlines(this.world, root);
     this._hoverCreature = null;
     this._targetDotGeo = new THREE.SphereGeometry(TARGET_DOT_RADIUS_CM, 16, 12);
     this.targetHL = new THREE.Mesh(this._targetDotGeo, new THREE.MeshBasicMaterial({ color: SELECT_GREEN, toneMapped: false }));
@@ -756,14 +743,18 @@ export class Engine {
 
     this.rightHud = new RightHudPanel();
     this.menuPanel = new MenuPanel();
-    this.debugTablet = new DebugPanel(); // Options → Debug, in XR
+    this.debugTablet = new SidePanel('debug', 'xr-debug'); // Options → Other → Debug, in XR
+    this.perfTablet = new SidePanel('performance', 'xr-performance', 800, 760); // the Performance panel, in XR
     this.viewPanel = new ViewPanel(); // back to the Normal view
+    this.headerPlaque = new HeaderPlaque(); // the Header Label, low before the chest
+    this.scene.add(this.headerPlaque.mesh);
     // the XR panels, like the windowed ones (each with its toggle button): where each docks at
     // first (`home`), its size in the gaze dock (`gazeScale`; docked, held and free: the panel's own dockScale), where it is
     // docked now (`dock`: 'left', 'right' or null: free in the room) and where it shows (`on`:
     // that controller, the other when that one's missing, 'gaze' without controllers, or null)
     this._panels = {
       options: { panel: this.menuPanel, home: 'left', gazeScale: 1 },
+      performance: { panel: this.perfTablet, home: 'left', gazeScale: 1 },
       debug: { panel: this.debugTablet, home: 'left', gazeScale: 1 },
       view: { panel: this.viewPanel, home: 'left', gazeScale: 1 },
       right: { panel: this.rightHud, home: 'right', gazeScale: 1 },
@@ -787,6 +778,7 @@ export class Engine {
       } catch {}
     }
     this._tabletHover = false;
+    this._perfHover = false;
 
     // hands-free XR (no controllers): the gaze points, a 1 s stare clicks (gaze.js); the HUDs
     // float ahead in this group instead of riding on the controllers
@@ -934,7 +926,12 @@ export class Engine {
       this._onPointerMove(e);
       // the dimmed backdrop lets clicks through to the canvas: a click beside the pause
       // panel resumes the game (without also using the tool)
-      if (this.isMenuOpen() && !this.state.inXR) return this.resume();
+      // (beside the Edit panel: the game goes on, and the click does what it would)
+      if (this.state.paused && !this.state.inXR) {
+        const { editing } = this.state;
+        this.resume();
+        if (!editing) return;
+      }
       // left drag orbits the camera (like right drag); a left click, released where it was
       // pressed, uses the tool (_onPointerUp)
       this._press = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -1022,6 +1019,14 @@ export class Engine {
     if (typing && e.key !== 'Escape') return;
     const s = this.state;
     if (s.screen !== 'playing') return;
+    if (e.key === 'Tab' && !s.inXR && (s.editing || !s.paused)) {
+      // Tab: the Edit panel, with the focus; again: closed
+      e.preventDefault();
+      if (s.editing) this.closeEdit();
+      else this.openEdit();
+      return;
+    }
+    if (s.editing) return void this._keyEdit(e);
     if (s.paused && !typing && this._keyMenu(e)) return; // arrows / Enter / Space / Backspace in the pause menu
     if (e.key === 'Escape' || e.key === 'Enter') {
       e.preventDefault();
@@ -1061,21 +1066,21 @@ export class Engine {
   }
 
   /**
-   * Keyboard navigation of the pause menu: Up / Down (or W / S) move the focus, Left / Right (or A / D)
-   * nudge a focused slider, Enter / Space press the focused button, Backspace (or Esc) goes back.
+   * Keyboard navigation of the pause menu: Up / Down (or W / S) move the focus, by the grid (a row of a dropdown's
+   * choices at a time, keeping to the column), Left / Right (or A / D) go across the choices or nudge a focused slider, Enter / Space press the focused button, Backspace (or Esc) goes back.
    * Returns true when the key was used. With nothing focused, Enter keeps its old meaning (Back / Resume).
    */
   _keyMenu(e) {
     const s = this.state;
     const model = menuModel(s);
-    const items = focusables(model);
+    const items = pageFocusables(model);
     if (!items.length) return false;
     const idx = items.findIndex((it) => it.id === s.menuFocus);
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const up = k === 'ArrowUp' || k === 'w', down = k === 'ArrowDown' || k === 's';
     if (up || down) {
       e.preventDefault();
-      const next = idx < 0 ? (down ? 0 : items.length - 1) : (idx + (down ? 1 : -1) + items.length) % items.length;
+      const next = idx < 0 ? (down ? 0 : items.length - 1) : stepCell(focusCells(model, items), idx, down ? 'down' : 'up');
       this.setState({ menuFocus: items[next].id });
       playTick();
       return true;
@@ -1086,6 +1091,17 @@ export class Engine {
       e.preventDefault();
       this._setSlider(items[idx].id, slider.value + (right ? 1 : -1) * slider.step); // one notch
       playTick();
+      return true;
+    }
+    // on a dropdown's choice: across its row, stopping at the ends (Esc / Backspace close the dropdown)
+    const cells = focusCells(model, items);
+    if ((left || right) && cells[idx]?.choice) {
+      e.preventDefault();
+      const next = stepCell(cells, idx, left ? 'left' : 'right');
+      if (next !== idx) {
+        this.setState({ menuFocus: items[next].id });
+        playTick();
+      }
       return true;
     }
     // Left: closes an open dropdown, else the open section the focus is in, else like the Back button
@@ -1148,8 +1164,9 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- game actions
+  /** Whether Options is open (pausing the game; the Edit panel's focus pauses it too: state.editing). */
   isMenuOpen(s = this.state) {
-    return s.screen === 'playing' && s.paused;
+    return s.screen === 'playing' && s.paused && !s.editing;
   }
 
   _startPlaying() {
@@ -1160,24 +1177,135 @@ export class Engine {
   /** The gear button (the HUD's in XR): open Options, pausing the game, or close it, resuming. */
   toggleMenu() {
     if (this.state.screen !== 'playing') return;
-    if (this.state.paused) this.resume();
+    if (this.isMenuOpen()) this.resume();
     else this.pause();
   }
 
   pause() {
     if (this.state.screen !== 'playing') return;
-    this.setState({ paused: true, menu: 'main', page: 0, dropdown: null, menuFocus: MENU_TOGGLE }); // (the gear lit, top left: the keys and pad step on from it)
-    playPause();
+    const was = this.state.paused; // (by the Edit panel)
+    this.setState({ paused: true, editing: false, menu: 'main', page: 0, dropdown: null, menuFocus: MENU_TOGGLE }); // (the gear lit, top left: the keys and pad step on from it)
+    if (!was) playPause();
   }
 
   resume() {
     if (this.state.screen !== 'playing') return;
-    this.setState({ paused: false, menu: 'main' });
+    this.setState({ paused: false, editing: false, menu: 'main' });
     playResume();
   }
 
+  // ---------------------------------------------------------------- the Edit panel's focus (windowed)
+  // As physics-sandbox-threejs's: opened (Tab, gamepad X with nothing selected, its pencil) or clicked in,
+  // it has the keys and the gamepad, the game paused and the rest dimmed, till it's closed or a
+  // click is elsewhere.
+
+  /** Whether the Edit panel has anything to choose (Creative's blocks, the selected creature's actions). */
+  _editHasItems(s = this.state) {
+    return this.toolsAvailable(s) || s.actions.eat.length > 0 || !!s.actions.excrete || s.actions.mate.length > 0;
+  }
+
+  /** Opens the Edit panel with the focus, its pencil lit (nothing in it to choose: only opens it). */
+  openEdit() {
+    if (!this.state.rightHudOpen) this.setState({ rightHudOpen: true });
+    if (this._editHasItems()) this.focusEdit(EDIT_TOGGLE);
+    else playTick();
+  }
+
+  /** Gives the (open) Edit panel the focus, control `id` lit (null: none yet). */
+  focusEdit(id = null) {
+    const s = this.state;
+    if (s.screen !== 'playing' || s.inXR || this.isMenuOpen(s)) return;
+    this._cancelDeleteHold();
+    this.setState({ paused: true, editing: true, menuFocus: id });
+    if (!s.paused) playPause();
+  }
+
+  /** Closes the Edit panel to its pencil; the game goes on. */
+  closeEdit() {
+    this.setState({ rightHudOpen: false });
+    if (this.state.editing) this.resume(); // (saves the options too)
+  }
+
+  /** Presses the Edit panel's control `id` (a click, Enter, the gamepad's A): 'edit', 'tools', 'eat', 'excrete', 'mate' or 'tool:<index>'. */
+  editAction(id) {
+    if (id === EDIT_TOGGLE) return this.state.editing ? this.closeEdit() : this.toggleRightHud();
+    const act = { eat: () => this.selectedEat(), excrete: () => this.selectedExcrete(), mate: () => this.selectedMate() }[id];
+    if (act) {
+      // (a creature's action: seen at once, so the game goes on)
+      if (this.state.editing) this.resume();
+      return act();
+    }
+    this.focusEdit(id);
+    if (id === 'tools') this.toggleToolsOpen();
+    else this.selectTool(Number(id.slice('tool:'.length)));
+  }
+
   /**
-   * Whether the tools can be picked: with Options → Creative on, under Observer controls. Else
+   * Steps the Edit panel's lit control by the rows as they're drawn: `dy` rows down (round from the last
+   * to the pencil), to the one nearest its left edge; `dx` along the blocks. On the Block dropdown, right opens it and left closes it.
+   */
+  _stepEdit(dx, dy) {
+    const { menuFocus, toolsOpen } = this.state;
+    if (dx && menuFocus === 'tools') return void ((dx > 0) !== toolsOpen && this.toggleToolsOpen());
+    const items = [...(document.querySelector('.right-panel')?.querySelectorAll('[data-edit-id]') ?? [])].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.dataset.editId, x: r.left, y: r.top };
+    });
+    if (!items.length) return;
+    const at = items.find((it) => it.id === menuFocus);
+    let to = items[0]; // (nothing lit: from the pencil)
+    if (at && dx) {
+      const blocks = items.filter((it) => it.id.startsWith('tool:')), i = blocks.indexOf(at);
+      if (i < 0) return;
+      to = blocks[(i + dx + blocks.length) % blocks.length];
+    } else if (at) {
+      const rows = [];
+      for (const it of items) {
+        const row = rows.find((q) => Math.abs(q[0].y - it.y) < 4);
+        if (row) row.push(it);
+        else rows.push([it]);
+      }
+      const row = rows[(rows.findIndex((q) => q.includes(at)) + dy + rows.length) % rows.length];
+      to = row.reduce((a, b) => (Math.abs(b.x - at.x) < Math.abs(a.x - at.x) ? b : a));
+    }
+    this.setState({ menuFocus: to.id });
+    playTick();
+  }
+
+  /** A key while the Edit panel has the focus: the arrows or WASD step, Enter / Space choose, Esc / Backspace close it. */
+  _keyEdit(e) {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const step = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
+    const choose = k === 'Enter' || k === ' ', close = k === 'Escape' || k === 'Backspace';
+    if (!step && !choose && !close) return;
+    e.preventDefault();
+    if (step) this._stepEdit(...step);
+    else if (close) this.closeEdit();
+    else if (!e.repeat && this.state.menuFocus) this.editAction(this.state.menuFocus);
+  }
+
+  /** The gamepad while the Edit panel has the focus: the D-pad or left stick steps, A chooses, B (or X again) closes it, Start goes to Options. */
+  _padEdit(edge, ax) {
+    const flick = (arm, v) => {
+      if (this[arm] !== false && Math.abs(v) > 0.6) {
+        this[arm] = false;
+        return Math.sign(v);
+      }
+      if (Math.abs(v) < 0.3) this[arm] = true;
+      return 0;
+    };
+    const sy = flick('_padStickArmed', ax(1)), sx = flick('_padStickArmedX', ax(0));
+    const dy = edge(13) ? 1 : edge(12) ? -1 : sy, dx = edge(15) ? 1 : edge(14) ? -1 : sx;
+    if (edge(9)) return this.pause();
+    if (edge(1) || edge(2)) return this.closeEdit();
+    if (edge(0) && this.state.menuFocus) return this.editAction(this.state.menuFocus);
+    if (dy) this._stepEdit(0, dy);
+    else if (dx) this._stepEdit(dx, 0);
+    else if (edge(0)) this._stepEdit(0, 1); // (nothing lit: the pencil)
+  }
+
+  /**
+   * Whether the tools can be picked: with Options → Other → Creative on, under Observer controls. Else
    * the Select tool is the one in use (_activeTool), with no selector shown.
    */
   toolsAvailable(s = this.state) {
@@ -1189,7 +1317,7 @@ export class Engine {
     return this.toolsAvailable(s) ? TOOLS[s.toolIndex] : SELECT_TOOL;
   }
 
-  /** Options → Creative: off, the tool selector goes and Select is the tool (the selection stays). */
+  /** Options → Other → Creative: off, the tool selector goes and Select is the tool (the selection stays). */
   setCreative(on) {
     this.setState({ creative: on });
     if (!on && TOOLS[this.state.toolIndex].id !== TOOL.SELECT) this.setState({ toolIndex: TOOLS.indexOf(SELECT_TOOL) });
@@ -1243,22 +1371,18 @@ export class Engine {
   // on again; clicking empty space or anything else deselects it).
   // Clicking anything else in 'target' (or empty space) just clears the selection.
 
-  /** The Control menu's (windowed and XR) title: the controlled creature's type, else the selected one's, else Observer. */
-  rightHudTitle(s = this.state) {
-    const c = s.controlSchema === 'creature' ? this._controlled?.[0] : this.selected[0]; // (a selected creature names it in Observer controls too)
-    if (c) return blockProps(c.type).name;
-    return s.controlSchema === 'creature' ? 'Critter' : 'Observer';
-  }
-
-  /** The Control menu's (windowed and XR) eye button: shows it, or hides all but the button; remembered. */
+  /** The Edit panel's (windowed and XR) pencil button, outside its focus: shows it, or hides all but the button; remembered. */
   toggleRightHud() {
-    this.setState({ rightHudOpen: !this.state.rightHudOpen });
-    playTick();
+    if (!this.state.rightHudOpen && !this.state.inXR) this.openEdit();
+    else {
+      this.setState({ rightHudOpen: !this.state.rightHudOpen });
+      playTick();
+    }
     this._saveOptions();
   }
 
   /**
-   * Per frame: what the selected creatures could do now (state.actions, for the Control menu /
+   * Per frame: what the selected creatures could do now (state.actions, for the Edit panel /
    * HUD): Eat, with a free head slot and something edible next to it (the distinct types); Excrete,
    * with an item in its tail's slot and an empty cell next to the tail (what it would come out
    * as). And which input to show their buttons for (state.inputDevice). Only set when it changes.
@@ -1278,17 +1402,18 @@ export class Engine {
     }
     const actions = { eat: [...eat].sort(), excrete, mate: [...mate].sort() };
     const inputDevice = s.inXR && !this.screenUI(s) ? 'xr' : s.gamepadAim ? 'pad' : 'mk';
-    if (JSON.stringify(actions) !== JSON.stringify(s.actions) || inputDevice !== s.inputDevice) this.setState({ actions, inputDevice });
+    const touchInput = lastWasTouch();
+    if (JSON.stringify(actions) !== JSON.stringify(s.actions) || inputDevice !== s.inputDevice || touchInput !== s.touchInput) this.setState({ actions, inputDevice, touchInput });
   }
 
-  /** The input glyphs (inputIcons.js tokens) for Consume, Excrete, Mate and using the tool on `device` ('mk', 'pad', 'xr'). */
+  /** The input glyphs (inputIcons.js tokens) for Consume, Excrete and Mate on `device` ('mk', 'pad', 'xr'). */
   static ACTION_GLYPHS = {
-    mk: { eat: ['key:E'], excrete: ['key:Q'], mate: ['key:X'], tool: ['mouse:L'] },
-    pad: { eat: ['pad:Y'], excrete: ['pad:B'], mate: ['pad:A'], tool: ['pad:A'] },
-    xr: { eat: ['xr:B'], excrete: ['xr:A'], mate: ['xr:X'], tool: ['xr:trigger:R'] },
+    mk: { eat: ['key:E'], excrete: ['key:Q'], mate: ['key:X'] },
+    pad: { eat: ['pad:Y'], excrete: ['pad:B'], mate: ['pad:A'] },
+    xr: { eat: ['xr:B'], excrete: ['xr:A'], mate: ['xr:X'] },
   };
 
-  /** Whether a selected creature could Mate now (the Control menu's Mate shows): then its button (X, gamepad A, XR X) does that. */
+  /** Whether a selected creature could Mate now (the Edit panel's Mate shows): then its button (X, gamepad A, XR X) does that. */
   _canMate() {
     return this.state.actions?.mate?.length > 0;
   }
@@ -1310,7 +1435,7 @@ export class Engine {
     return did;
   }
 
-  /** The Control menu's (windowed and XR) Tools dropdown: opens or closes the tool selector; remembered. */
+  /** The Edit panel's (windowed and XR) Block dropdown: opens or closes the tools; remembered. */
   toggleToolsOpen() {
     this.setState({ toolsOpen: !this.state.toolsOpen });
     playTick();
@@ -1425,7 +1550,7 @@ export class Engine {
       c.behavior = BEHAVIOR.WAIT; // (until an order, or it's deselected: then heldBehavior again)
     }
     this.selected = list;
-    const type = list[0]?.type ?? null; // (the Control menu's title names it: a re-render when it changes)
+    const type = list[0]?.type ?? null; // (the Header Label names it: a re-render when it changes)
     if (this.state.selectedType !== type) this.setState({ selectedType: type });
     // Creature controls follow the selection; with nothing selected, back to Observer
     if (this.state.controlSchema === 'creature') {
@@ -2030,7 +2155,7 @@ export class Engine {
    */
   _padAim(pressed, prev, ax) {
     const s = this.state;
-    const ok = s.screen === 'playing' && !this.isMenuOpen(s);
+    const ok = s.screen === 'playing' && !s.paused;
     if (this._aim && this._aim.source !== 'pad') return false; // (the keyboard's: _pollKeys)
     if (!this._aim && ok) {
       for (const [button, kind] of [[3, 'eat'], [1, 'excrete'], ...(this._canMate() ? [[0, 'mate']] : [])]) { // (A: Mate, when one could; else the tool)
@@ -2149,7 +2274,7 @@ export class Engine {
     this._keysHeld.delete(e.code);
     if (this._aim?.source === 'key' && this._aim.key === e.code) {
       const s = this.state;
-      if (s.screen === 'playing' && !this.isMenuOpen(s)) this._finishAim(this._aim);
+      if (s.screen === 'playing' && !s.paused) this._finishAim(this._aim);
       else this._aim = null;
     }
   };
@@ -2163,7 +2288,7 @@ export class Engine {
   /** Per frame (after the gamepad): the held direction keys steer the controlled creatures (Shift: away from the camera), or aim a key-held Eat / Excrete. */
   _pollKeys() {
     const s = this.state;
-    if (s.screen !== 'playing' || this.isMenuOpen(s)) return this._keysHeld.clear();
+    if (s.screen !== 'playing' || s.paused) return this._keysHeld.clear();
     const shift = this._keysHeld.has('ShiftLeft') || this._keysHeld.has('ShiftRight');
     if (shift && !this._aim && this._steerTargets().length) return this._steerAway(); // Shift: the way most nearly away from the camera
     let sx = 0, sy = 0;
@@ -2395,31 +2520,11 @@ export class Engine {
     p.t0 = this.world.time;
   }
 
-  /** Per frame: selection wireframes follow their (possibly sliding) creatures; pulses shrink. */
+  /** Per frame: creatures that are gone drop out of the selection; pulses spread. */
   _updateSelectionVisuals(now) {
     // a selected creature that was deleted, or changed type, drops out of the selection
     const alive = this.selected.filter((creature) => this.world.get(creature.x, creature.y, creature.z) === creature && this._creatureOf(creature));
     if (alive.length !== this.selected.length) this._setSelected(alive, this._targeting);
-    // a soft outline (glow spheres, makeGlowMaterial) round each selected creature (a Squirmy's
-    // whole chain), and a lighter one round a creature you are pointing at
-    const radius = GLOW_RADIUS * Math.cbrt((3 * GRID.volumeCm3) / (4 * Math.PI)); // (a ball of the cell's volume, scaled)
-    const place = (pool, blocks, material) => {
-      while (pool.length < blocks.length) {
-        const glow = new THREE.Mesh(GLOW_SPHERE, material);
-        glow.renderOrder = 3; // after the see-through passes
-        this.worldRoot.add(glow);
-        pool.push(glow);
-      }
-      pool.forEach((glow, i) => {
-        const b = blocks[i];
-        glow.visible = !!b;
-        if (!b) return;
-        this.world.renderedPosition(b, now, glow.position);
-        glow.scale.setScalar(radius);
-      });
-    };
-    place(this.selectHLs, this.selected.flatMap((creature) => this._bodyOf(creature)), this._selectGlow); // (a controlled creature too: it's the selection)
-    place(this.hoverHLs, this._hoverCreature ? this._bodyOf(this._hoverCreature) : [], this._hoverGlow);
     for (const p of this._pulses) {
       if (!p.obj.visible) continue;
       const k = (now - p.t0) / (this.world.stepSeconds * 1000);
@@ -2429,6 +2534,16 @@ export class Engine {
         p.obj.material.opacity = 0.6 * (1 - k);
       }
     }
+  }
+
+  /**
+   * Per frame, the camera and the target placed: the selected creatures (a chain's or a Buzzy's whole body; a
+   * controlled one too) outlined in yellow, the one pointed at in blue, as the camera sees them (outlines.js).
+   */
+  _updateOutlines(now) {
+    const target = this._hoverCreature;
+    const eye = this.worldRoot.worldToLocal(this.camera.getWorldPosition(new THREE.Vector3()));
+    this.outlines.update(this.selected.map((c) => this._bodyOf(c)), target && this._bodyOf(target), eye, now);
   }
 
   /**
@@ -2493,13 +2608,6 @@ export class Engine {
     return `${Engine.meanDiameter(count).toFixed(1)} cm`;
   }
 
-  /** Formats seconds as HH:mm:ss. */
-  static formatTime(sec) {
-    if (sec < 0) return `T ${sec}`; // countdown: "T -3", "T -2", "T -1"
-    const p = (n) => String(n).padStart(2, '0');
-    return `${p(Math.floor(sec / 3600))}:${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`;
-  }
-
   /** New / Load: back to the T -3 … 0 countdown (tools and the simulation wait for it, like on page load). */
   _resetClock() {
     if (this._pendingTurn) {
@@ -2546,18 +2654,7 @@ export class Engine {
     if (id === 'stereoConvergence') this._setStepped('stereoConvergence', value, STEREO_CONVERGENCE);
     if (id === 'music') this.setMusicVolume(value);
     if (id === 'sound') this.setSoundVolume(value);
-    if (id.startsWith('dock:')) this.setDockTune(id.slice(5), value);
     if (id.startsWith('graph:')) this.setGraphView(id.slice(6), value);
-  }
-
-  /** Debug → Docking: sets one of where XR panels dock (`key` of DOCK_TUNE), snapped to its slider's steps; remembered in this browser. */
-  setDockTune(key, value) {
-    const spec = DOCK_TUNE[key];
-    if (!spec) return;
-    const n = Number(value);
-    const v = +(Math.round(THREE.MathUtils.clamp(Number.isFinite(n) ? n : spec.default, spec.min, spec.max) / spec.step) * spec.step).toFixed(4);
-    if (v === this.state.dockTune[key]) return;
-    this._saveDockTune({ ...this.state.dockTune, [key]: v });
   }
 
   /** Debug → Graphs: sets one of its zoom sliders (`key` of GRAPH_VIEW), snapped to its steps; remembered in this browser. */
@@ -2570,18 +2667,6 @@ export class Engine {
     const view = { ...this.state.graphView, [key]: v };
     saveGraphView(view);
     this.setState({ graphView: view });
-  }
-
-  /** Debug → Docking → Reset: back to where the panels dock as shipped. */
-  resetDockTune() {
-    this._saveDockTune(Object.fromEntries(Object.entries(DOCK_TUNE).map(([k, spec]) => [k, spec.default])));
-  }
-
-  _saveDockTune(tune) {
-    this.setState({ dockTune: tune });
-    try {
-      localStorage.setItem(DOCK_TUNE_KEY, JSON.stringify(tune));
-    } catch {}
   }
 
   /** Options → Accessibility → Music / Sounds: a volume, 0 (off) to 1, snapped to the slider's steps. */
@@ -2769,7 +2854,7 @@ export class Engine {
       if (done) {
         this._pendingTurn = null;
         endTurnSounds(p.length); // …then each plays as often as it happened, spread over the turn
-        this.turnMs = p.ms; // Debug → Performance
+        this.turnMs = p.ms; // (the Performance panel's)
       }
     }
   }
@@ -2825,7 +2910,7 @@ export class Engine {
     yield;
     timed('dirt', () => stepDirt(w, turn)); // …then Dirt soaks up leftover settled Water and turns to Moss (Plop: to Wood)…
     yield;
-    if (this.state.rain) timed('rain', () => stepRain(w, turn)); // …a raindrop appears far out now and then (Options → Rain)…
+    if (this.state.rain) timed('rain', () => stepRain(w, turn)); // …a raindrop appears far out now and then (Options → Other → Rain)…
     yield;
     timed('nimbus', () => stepNimbus(w, turn)); // …and every 3rd turn each Nimbus may rain one Water below it
     yield;
@@ -2924,6 +3009,7 @@ export class Engine {
 
   menuAction(id, arg) {
     if (id === MENU_TOGGLE) return this.toggleMenu(); // (the gear, lit with the keys or a pad)
+    if (id === PERFORMANCE_TOGGLE) return this.togglePerformance();
     const s = this.state;
     // New, Load-file and Save play their own sounds; everything else ticks.
     if (!/^(savenew|save:|load:|pick:new:)/.test(id)) playTick();
@@ -2945,8 +3031,9 @@ export class Engine {
       this.setState({ menu: id, page: 0 });
       return this.refreshSaves();
     }
-    // File, Controls, Display and Accessibility open (or close) their sections, closing any other
-    if (id === 'file' || id === 'controls' || id === 'display' || id === 'accessibility') return this.setState({ section: s.section === id ? null : id });
+    // File, Controls, Display, Accessibility, Other and About open (or close) their sections, closing any other
+    if (id === 'file' || id === 'controls' || id === 'display' || id === 'accessibility' || id === 'other' || id === 'about') return this.setState({ section: s.section === id ? null : id });
+    if (id.startsWith(LINK_PREFIX)) return openLink(id);
     if (id === 'directionGuides') return this.toggleDirectionGuides();
     if (id === 'controllerGuide') return this.setState({ controllerGuide: !s.controllerGuide });
     if (id === 'viewInternal') return this.setState({ viewInternal: !s.viewInternal });
@@ -3262,6 +3349,7 @@ export class Engine {
     this._gazeDockAnchor = null;
     this.gazeDwell.reset();
     this.controls.enabled = false;
+    if (this.state.editing) this.resume();
     this.setState({ inXR: true, screen: 'playing', menu: 'main' });
     this._applyBackground();
   }
@@ -3284,6 +3372,7 @@ export class Engine {
       this.scene.add(e.panel.mesh);
     }
     this.reticle.group.visible = false;
+    this.headerPlaque.hide();
     this.worldRoot.position.set(0, 0, 0);
     this.worldRoot.quaternion.identity();
     this.worldRoot.scale.setScalar(CM);
@@ -3355,16 +3444,17 @@ export class Engine {
 
   // ---------------------------------------------------------------- XR debug tablet
 
-  /** The menu panel pointed at that a thumbstick scrolls (Options, Debug), else null. */
+  /** The menu panel pointed at that a thumbstick scrolls (Options, Performance, Debug), else null. */
   get _scrollPanel() {
-    return this._menuPanelHover ? this.menuPanel : this._tabletHover && this.debugTablet.isOpen ? this.debugTablet : null;
+    if (this._menuPanelHover) return this.menuPanel;
+    if (this._perfHover && this.perfTablet.isOpen) return this.perfTablet;
+    return this._tabletHover && this.debugTablet.isOpen ? this.debugTablet : null;
   }
 
-  /** The trigger on a debug tablet control (see DebugTablet.hitTest). */
+  /** The trigger on a debug tablet control (see SidePanel.hitTest). */
   _tabletAction(id) {
     playTick();
-    if (id.startsWith('section:')) return debugSections.toggle(id.slice(8));
-    if (id === 'dock:reset') this.resetDockTune();
+    if (id.startsWith('section:')) debugSections.toggle(id.slice(8));
   }
 
   /**
@@ -3406,7 +3496,7 @@ export class Engine {
 
   /**
    * Puts each XR panel where it belongs this frame: docked panels stand side by side on their
-   * controller (Options, Debug, the Control menu, in that order), or on the other one when theirs
+   * controller (stacked: XR_DOCK_STACK), or on the other one when theirs
    * is missing, or in the gaze dock without controllers; free ones stay where they are in the
    * room; a held one follows its hand (_updatePanelGrabs).
    */
@@ -3443,21 +3533,20 @@ export class Engine {
 
   /**
    * Panels `entries` side by side in `parent`, left to right, standing on their bottom edges:
-   * on a controller, the first one's toggle button over it, tilted back (Debug → Docking: DOCK_TUNE); in the
-   * gaze dock (`centred`), the row centred and upright. Docking's values are the left hand's; on
+   * on a controller, the first one's toggle button over it, tilted back (DOCK_ANCHOR, DOCK_TURN); in the
+   * gaze dock (`centred`), the row centred and upright. Those are the left hand's; on
    * the right (`hand`) they're mirrored (offset X, yaw and roll reversed).
    */
   _layoutRow(entries, parent, centred, hand) {
     const boxes = entries.map((e) => e.panel.boxMetres());
     const text = this.state.textSize; // (Options → Accessibility → Text Size)
-    const tune = this.state.dockTune; // (Debug → Docking)
-    const gap = centred ? PANEL_DOCK_GAP : tune.gap / 1000;
+    const gap = PANEL_DOCK_GAP;
     if (!centred) {
       const mirror = hand === 'right' ? -1 : 1;
-      _dockAnchor.set(mirror * tune.x, tune.y, tune.z).multiplyScalar(0.01);
-      _dockTurn.setFromEuler(_dockEuler.set(THREE.MathUtils.degToRad(tune.tilt), THREE.MathUtils.degToRad(mirror * tune.yaw), THREE.MathUtils.degToRad(mirror * tune.roll)));
+      _dockAnchor.set(mirror * DOCK_ANCHOR.x, DOCK_ANCHOR.y, DOCK_ANCHOR.z);
+      _dockTurn.setFromEuler(_dockEuler.set(DOCK_TURN.tilt, mirror * DOCK_TURN.yaw, mirror * DOCK_TURN.roll));
     }
-    const scales = entries.map((e) => text * (centred ? e.gazeScale * (e === this._panels.options && this.state.phone ? PHONE_MENU_SCALE : 1) : e.panel.dockScale * tune.scale));
+    const scales = entries.map((e) => text * (centred ? e.gazeScale * (e === this._panels.options && this.state.phone ? PHONE_MENU_SCALE : 1) : e.panel.dockScale));
     const widths = boxes.map((b, i) => (b.right - b.left) * scales[i]);
     // in the gaze dock side by side, centred; on a controller stacked upward, left edges in line,
     // the first one's toggle button over the controller
@@ -4252,6 +4341,7 @@ export class Engine {
         playTick();
         debugSections.toggle('panel');
       },
+      performance: () => this.togglePerformance(),
       rightHud: () => this.toggleRightHud(),
       view: () => this.toggleHmd(),
       tools: () => this.toggleToolsOpen(),
@@ -4279,6 +4369,7 @@ export class Engine {
       } else if (id) this._tabletAction(id);
       return true;
     }
+    if (this._perfHover) return true; // (Performance's figures: nothing to press, but not a press outside Options either)
     if (this.isMenuOpen() && this._menuHover) {
       const slider = this.menuPanel.sliderValueAt(this._menuHoverUV, this._menuHover);
       if (slider != null) {
@@ -4403,7 +4494,7 @@ export class Engine {
    * XR: while a controller points at Options, the stick of the controller Options is docked on (docked
    * on the pointing one, or not docked: the other's) steps through it, as the gamepad does (threejs-ui):
    * the lit control starts at the one pointed at (and jumps to it whenever the ray moves onto another),
-   * up / down go through the menu, left / right step a slider, A / X presses, B / Y goes up a level.
+   * up / down go through the menu, left / right go across a dropdown's choices or step a slider, A / X presses, B / Y goes up a level.
    * The pointing controller's stick scrolls it (_pollGamepads). Returns the stepping hand, or null.
    */
   _xrMenuStep(holding) {
@@ -4418,6 +4509,7 @@ export class Engine {
     const gp = this.hands[hand]?.source?.gamepad;
     if (!gp || holding[hand]) return null;
     const model = menuModel(s), items = focusables(model);
+    const cells = focusCells(model, items, this.menuPanel.optionCols);
     // the ray moved onto another control: that one's lit, and the stick goes on from there
     const hover = this._menuHover;
     if (hover !== was.ray && items.some((it) => it.id === hover)) this.setState({ menuFocus: hover });
@@ -4434,14 +4526,23 @@ export class Engine {
     let idx = items.findIndex((it) => it.id === this.state.menuFocus);
     const dy = flick('y', axis(1)); // (down: on through the list)
     if (dy && items.length) {
-      idx = idx < 0 ? 0 : (idx + dy + items.length) % items.length; // (round from the bottom to the top, and back)
+      idx = idx < 0 ? 0 : stepCell(cells, idx, dy < 0 ? 'up' : 'down'); // (round from the bottom to the top, and back)
       this.setState({ menuFocus: items[idx].id });
       this.menuPanel.scrollToShow(items[idx].id);
       this._pulse(...PANEL_PULSE.zone, hand);
       playTick();
     }
-    const it = items[idx];
     const dx = flick('x', axis(0));
+    if (dx && cells[idx]?.choice) {
+      const next = stepCell(cells, idx, dx < 0 ? 'left' : 'right');
+      if (next !== idx) {
+        idx = next;
+        this.setState({ menuFocus: items[idx].id });
+        this._pulse(...PANEL_PULSE.zone, hand);
+        playTick();
+      }
+    }
+    const it = items[idx];
     if (dx && it?.slider) {
       this._setSlider(it.id, it.slider.value + dx * it.slider.step); // one notch
       playTick();
@@ -4498,6 +4599,7 @@ export class Engine {
     const targets = [];
     if (this.rightHud.mesh.visible) targets.push(this.rightHud.mesh);
     if (menuShown) targets.push(this.menuPanel.mesh);
+    if (this.perfTablet.mesh.visible) targets.push(this.perfTablet.mesh);
     if (this.debugTablet.mesh.visible) targets.push(this.debugTablet.mesh);
     if (this.viewPanel.mesh.visible) targets.push(this.viewPanel.mesh);
     for (const hit of this.raycaster.intersectObjects(targets, false)) {
@@ -4510,11 +4612,16 @@ export class Engine {
         panel.handleHot = true;
         return hit;
       }
+      if (key === 'performance') {
+        if (panel.onToggle(hit.uv)) this._hudHover = 'performance';
+        else this._perfHover = true;
+        return hit;
+      }
       if (key === 'debug') {
         this._tabletHover = true; // (the grip takes it)
         this._tabletHoverId = this.debugTablet.hitTest(hit.uv);
         this._tabletHoverUV = hit.uv;
-        // dragging a slider (Debug → Docking): follow the ray along its track while the trigger is held
+        // dragging a slider (Debug → Graphs): follow the ray along its track while the trigger is held
         if (this._sliderDrag && this._tabletHoverId === this._sliderDrag) {
           this._dragSlider(this._sliderDrag, this.debugTablet.sliderValueAt(hit.uv, this._sliderDrag));
         }
@@ -4574,6 +4681,7 @@ export class Engine {
     const menuShown = xr && this.menuPanel.mesh.visible; // the in-world Options (not with the page's own menus)
     this._menuHover = null;
     this._menuPanelHover = false; // ray is on the pause panel (button or not)
+    this._perfHover = false; // ray is on the Performance panel (off its button)
     this._tabletHover = false;
     this._tabletHoverId = null; // the tablet control under the ray (a section header)
     this._hudHover = null;
@@ -4586,7 +4694,7 @@ export class Engine {
     this.rayDotLeft.visible = false;
     this.rayLineLeft.visible = false;
 
-    // UI first: the panels (Options, Debug, the Control menu), under the right controller's ray (or
+    // UI first: the panels (Options, Performance, Debug, the Edit panel), under the right controller's ray (or
     // the gaze); else under the left's (it presses them with its trigger: it can reach the panels
     // docked on the right hand). A hand holding its trigger on a panel keeps it.
     // A probe touching a panel points at what it's over instead (and comes first); pushed into the face, it presses (below).
@@ -4763,7 +4871,7 @@ export class Engine {
     if (tool.id === TOOL.SELECT) {
       const creature = this._creatureOf(t.block);
       if (creature && !this.selected.includes(creature)) {
-        this._hoverCreature = creature; // a creature you could select (a click swaps the selection to it: no path to it): drawn in _updateSelectionVisuals
+        this._hoverCreature = creature; // a creature you could select (a click swaps the selection to it: no path to it): outlined: _updateOutlines
       } else if (this.selected.length && this._targeting && this._isSelectTarget(t)) {
         toCm(...t.place, this.targetHL.position); // (lattice units -> cm)
         this.targetHL.material.color.set(BLOCK_COLORS[this.selected[0].type]); // (the creature's colour, like its Direction Guides)
@@ -5040,13 +5148,14 @@ export class Engine {
     const zoom = trigger(6) - trigger(7);
     const aiming = this._padAim(pressed, prev, ax); // holding Y / B: the left stick aims Eat / Excrete (acts on letting go)
     if (!pressed.some(Boolean) && ![0, 1, 2, 3].some((i) => ax(i)) && !zoom) {
-      this._padStickArmed = true;
+      this._padStickArmed = this._padStickArmedX = true;
       return;
     }
     unlockAudio();
     const s = this.state;
     if (this.isMenuOpen(s)) return this._padMenu(edge, ax);
     if (s.screen !== 'playing') return;
+    if (s.editing) return this._padEdit(edge, ax);
     if (!s.gamepadAim) this.setState({ gamepadAim: true });
     if (edge(9)) return this.toggleMenu(); // Start
     if (edge(11)) this.toggleControlSchema(); // R3: Observer ↔ Creature controls (and its view)
@@ -5060,7 +5169,7 @@ export class Engine {
     }
     // Y: a selected creature eats (what's in front of it), B: excretes (what's in its tail's slot):
     // on letting go, the way the left stick chose meanwhile (_padAim)
-    if (edge(2)) this.cancelSelection(); // X: deselect (cancels the Select tool's orders)
+    if (edge(2) && !this.cancelSelection()) return this.openEdit(); // X: deselect (cancels the Select tool's orders); nothing selected: the Edit panel
     if (edge(8)) this.selectedToggleWait(); // View (Back): selected creatures wait, or resume what they were doing
     if (edge(4)) this.cycleTool(-1); // LB
     if (edge(5)) this.cycleTool(1); // RB
@@ -5069,10 +5178,10 @@ export class Engine {
     this._padCamera(dt, ax(2), ax(3), THREE.MathUtils.clamp(zoom, -1, 1), [pressed[12], pressed[13], pressed[14], pressed[15]]);
   }
 
-  /** D-pad / left stick moves the focus, A selects, B goes back, Start closes the pause menu. */
+  /** D-pad / left stick moves the focus (by the grid, among a dropdown's choices), A selects, B goes back, Start closes the pause menu. */
   _padMenu(edge, ax) {
     const s = this.state;
-    const items = focusables(menuModel(s));
+    const model = menuModel(s), items = pageFocusables(model), cells = focusCells(model, items);
     if (!items.length) return;
     let idx = items.findIndex((it) => it.id === s.menuFocus);
     const ly = ax(1);
@@ -5081,10 +5190,25 @@ export class Engine {
       stick = Math.sign(ly);
       this._padStickArmed = false;
     } else if (Math.abs(ly) < 0.3) this._padStickArmed = true;
+    const lx = ax(0);
+    let stickX = 0;
+    if (this._padStickArmedX !== false && Math.abs(lx) > 0.6 && Math.abs(lx) > Math.abs(ly)) {
+      stickX = Math.sign(lx);
+      this._padStickArmedX = false;
+    } else if (Math.abs(lx) < 0.3) this._padStickArmedX = true;
     const down = edge(13) || stick > 0, up = edge(12) || stick < 0;
     if (up || down || ((edge(0)) && idx < 0)) {
-      idx = idx < 0 ? 0 : (idx + (down ? 1 : up ? -1 : 0) + items.length) % items.length;
+      idx = idx < 0 ? 0 : stepCell(cells, idx, down ? 'down' : 'up');
       this.setState({ menuFocus: items[idx].id });
+      playTick();
+      return;
+    }
+    // left / right: across a dropdown's choices
+    const across = edge(15) ? 1 : edge(14) ? -1 : stickX;
+    if (across && cells[idx]?.choice) {
+      const next = stepCell(cells, idx, across < 0 ? 'left' : 'right');
+      if (next === idx) return;
+      this.setState({ menuFocus: items[next].id });
       playTick();
       return;
     }
@@ -5130,7 +5254,7 @@ export class Engine {
   _gyroCamera() {
     const g = takeGyro();
     const s = this.state;
-    if (!s.gyroTurning || !s.gyro.name || s.screen !== 'playing' || this.isMenuOpen(s) || (!g.yaw && !g.pitch)) return;
+    if (!s.gyroTurning || !s.gyro.name || s.screen !== 'playing' || s.paused || (!g.yaw && !g.pitch)) return;
     const k = s.gyroSensitivity * THREE.MathUtils.DEG2RAD;
     const c = this.controls, cam = this.camera;
     const pov = this._pov?.desired ? this._pov : null;
@@ -5182,36 +5306,9 @@ export class Engine {
     if (pov) pov.desired.copy(cam.position);
   }
 
-  /**
-   * Debug → Performance: frames per second, averaged over the last FPS_WINDOW_MS (updated
-   * each window, so the number is steady enough to read).
-   */
-  fps = 0;
-  turnMs = null; // Debug → Performance: how long the last turn's actions (_turn) took, ms
-  animMs = null; // Debug → Performance: World.updateAnimations per frame, ms (averaged like fps)
-  _animTotal = 0;
-  renderMs = null; // Debug → Performance: renderer.render per frame, ms (averaged like fps; CPU time: issuing the draws, not the GPU finishing them)
-  _renderTotal = 0;
-  drawCalls = null; // Debug → Performance: a frame's draw calls and triangles (both eyes in XR; sampled once per FPS window, like fps)
-  triangles = null;
-  _fpsFrames = 0;
-  _fpsSince = null;
-
-  _countFrame(now) {
-    this._fpsSince ??= now;
-    this._fpsFrames++;
-    if (now - this._fpsSince >= FPS_WINDOW_MS) {
-      this.fps = (this._fpsFrames * 1000) / (now - this._fpsSince);
-      this.animMs = this._animTotal / this._fpsFrames;
-      this._animTotal = 0;
-      this.renderMs = this._renderTotal / this._fpsFrames;
-      this._renderTotal = 0;
-      this.drawCalls = this.renderer.info.render.calls; // (the last frame's)
-      this.triangles = this.renderer.info.render.triangles;
-      this._fpsFrames = 0;
-      this._fpsSince = now;
-    }
-  }
+  turnMs = null; // the Performance panel: how long the last turn's actions (_turn) took, ms
+  _animTotal = 0; // …and World.updateAnimations' time, ms, over _animFrames frames, since its last figures (performanceModel)
+  _animFrames = 0;
 
   /** Paused, the picture is drawn only for a while after something may have changed it (_tick): this is that something. */
   wake(frames = WAKE_FRAMES) {
@@ -5225,7 +5322,7 @@ export class Engine {
    */
   _canIdle() {
     const s = this.state;
-    if (!s.paused || this._immersive) return false;
+    if (!s.paused || this._immersive || s.performanceOpen) return false; // (Performance open: its figures go on, paused too)
     if (this._padActive()) this.wake(); // (the gamepad works the menu: _pollBrowserGamepad)
     if (this._wakeFrames > 0) {
       this._wakeFrames--;
@@ -5245,17 +5342,23 @@ export class Engine {
   }
 
   _tick = (time) => {
+    perfFrameStart(time);
+    try {
+      this._frame(time);
+    } finally {
+      perfFrameEnd();
+    }
+  };
+
+  _frame(time) {
     const now = time ?? performance.now();
     this._idle = this._canIdle();
     if (this._idle) {
       this._lastTime = now;
-      this._fpsSince = null; // (Debug → Performance counts drawn frames only)
-      this._fpsFrames = 0;
       return;
     }
     const dt = Math.min(0.1, Math.max(0, (now - (this._lastTime ?? now)) / 1000));
     this._lastTime = now;
-    this._countFrame(now);
     // the scene clock only runs while the game does: pausing freezes the shaders' animation,
     // the revolving light, sliding blocks, eyes, wings and legs (World.time)
     const s0 = this.state;
@@ -5267,7 +5370,9 @@ export class Engine {
     this.world.updateAnimations(sceneNow); // every 3D object's per-frame update (see World.updateAnimations)
     this.painPulses.update(this.world, sceneNow, this.camera);
     this.healthBars.update(this.world, sceneNow, this.camera);
-    this._animTotal += performance.now() - a0;
+    const animated = performance.now() - a0;
+    this._animTotal += animated;
+    this._animFrames++;
     this._updateSelectionVisuals(sceneNow);
     this._soundArrivals();
     this._updateStepMarkers();
@@ -5312,12 +5417,16 @@ export class Engine {
         const open = !debugSections.getSnapshot().panel;
         this.debugTablet.draw(open ? debugModel(this) : null, this._hudHover === 'debug' ? 'toggle' : this._tabletHoverId, grabbed || this._tabletHover);
       }
+      this.perfTablet.mesh.visible = !flat;
+      if (!flat) {
+        const grabbed = this._panelGrabs.left?.key === 'performance' || this._panelGrabs.right?.key === 'performance';
+        this.perfTablet.draw(this.state.performanceOpen ? this.performanceModel() : null, this._hudHover === 'performance' ? 'toggle' : null, grabbed || this._perfHover);
+      }
       let msg = null;
       if (this._hudMessage && performance.now() < this._hudMessage.until) msg = this._hudMessage.text;
       const playing = this.state.screen === 'playing';
       this.rightHud.draw({
         open: this.state.rightHudOpen,
-        title: this.rightHudTitle(),
         tools: this.toolsAvailable(),
         toolsOpen: this.state.toolsOpen,
         actions: this.state.actions,
@@ -5329,6 +5438,8 @@ export class Engine {
         hover: this._hudHover === 'rightHud' ? 'toggle' : this._hudHover ?? this._toolHover,
       });
       this.rightHud.mesh.visible = playing && !flat;
+      if (playing && !flat) this.headerPlaque.update(this.state, this._headPose(), dt);
+      else this.headerPlaque.hide();
       this.menuPanel.mesh.visible = !flat; // (closed, just its gear)
       this.viewPanel.mesh.visible = !flat && this.state.views.includes('hmd'); // (XR: HMD Stereo: not on phones)
       this.viewPanel.draw(this._hudHover === 'view');
@@ -5340,11 +5451,10 @@ export class Engine {
     this._updateTarget();
     this._updateDeleteHold();
     this._updateTargetLine(sceneNow);
+    this._updateOutlines(sceneNow);
     this._updateListener();
-    const r0 = performance.now();
     this._render(dt);
-    this._renderTotal += performance.now() - r0;
-  };
+  }
 
   /** Where lattice cell `cell` ({x, y, z}) is in the scene (metres), for positional sound; null without one. */
   _soundAt(cell) {
@@ -5361,6 +5471,8 @@ export class Engine {
   }
 
   dispose() {
+    watchPerf(false);
+    setPerf({ renderer: null });
     this._freeLoop = null;
     this.renderer.setAnimationLoop(null);
     if (this.state.handheld) this._exitHandheld();
