@@ -50,6 +50,7 @@ as Truncated Octahedron. See `src/game/grids.js`.
 | Change tool (Options → Other → Creative on; off, the tool is Select) | ← / → or 1–9, 0 | LB / RB | Right stick left/right (the right controller's ball shows the tool) |
 | Steer the selected critter | WASD (Shift: away) | Left stick (L3: away) | Left thumbstick (held in: away) |
 | Options (pauses) | Esc / Enter, or the gear (top left) | Start | The gear (Options, on the left controller), or Y |
+| View Mode: Normal / 3D: SBS (Half) | Alt+2 / Alt+3 | Options → Display | Options → Display |
 | Orbit / zoom / pan | Left- or right-drag / wheel / middle-drag | Right stick / LT, RT / D-pad | Grip blocks: one hand drags, both rotate and scale (a grip on nothing does nothing) |
 | Deselect | Right click (without dragging) | X | Select tool at empty space |
 | Move / dock a panel | — | — | Grip a panel to take it; let go near the other controller to dock it. Double-tap a grip at a panel: dock it there; at nothing: undock. Triple-tap: dock every undocked panel on that controller. While gripping a panel, a critter or the build, that hand's thumbstick up / down pushes it away / reels it in, and left / right turns the build about that controller's ray |

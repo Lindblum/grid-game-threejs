@@ -17,10 +17,12 @@ const guideHeight = (section, w) => {
   return Math.round(((w - 2 * WELL_PAD) * g.height) / g.width) + 2 * WELL_PAD + BUTTON_GAP; // (in a well, padded)
 };
 import { drawCell, cellWidth } from './inputIcons.js';
+import { subscribeTheme, ui } from './theme.js';
 
 /** Every XR panel's thickness: a slab this deep (m, in the world) behind its face (its corners rounded like the face's frame). */
 const PANEL_DEPTH_M = 0.01;
-const SLAB_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x1c2230, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 0.8, depthWrite: false }); // (slightly see-through)
+const SLAB_MATERIAL = new THREE.MeshStandardMaterial({ color: ui.slab, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 0.8, depthWrite: false }); // (slightly see-through)
+subscribeTheme(() => SLAB_MATERIAL.color.set(ui.slab));
 
 /** A flat plane textured with a 2D canvas, used for in-world UI panels in XR (with a slab behind it: updateSlab). */
 class CanvasPanel {
@@ -124,7 +126,7 @@ class CanvasPanel {
     const k = this._gripPx / 64, inset = 14 * k;
     const right = b.x + b.w - inset, cy = this.corner === 'tr' ? b.y + inset : b.y + b.h - inset, dir = this.corner === 'tr' ? 1 : -1;
     ctx.save();
-    ctx.strokeStyle = this.handleHot ? '#9cc8ff' : 'rgba(255,255,255,0.4)';
+    ctx.strokeStyle = this.handleHot ? ui.link : ui.ink(0.4);
     ctx.lineWidth = (this.handleHot ? 5 : 3) * k;
     ctx.lineCap = 'round';
     for (const d of [18, 32, 46]) {
@@ -225,9 +227,9 @@ const TITLE_FONT = (panel) => `700 ${Math.round(TITLE_MM * panel.pxPerMm)}px sys
 function panelFrame(ctx, panel, box, highlight = false) {
   const k = panel.pxPerMm, line = FRAME_LINE_MM * k * (highlight ? 2 : 1);
   roundRect(ctx, box.x + line / 2, box.y + line / 2, box.w - line, box.h - line, FRAME_RADIUS_MM * k);
-  ctx.fillStyle = 'rgba(12, 16, 28, 0.9)';
+  ctx.fillStyle = ui.panelXR;
   ctx.fill();
-  ctx.strokeStyle = highlight ? '#9cc8ff' : 'rgba(255,255,255,0.22)';
+  ctx.strokeStyle = highlight ? ui.link : ui.ink(0.22);
   ctx.lineWidth = line;
   ctx.stroke();
 }
@@ -239,9 +241,9 @@ function panelFrame(ctx, panel, box, highlight = false) {
 function toggleButton(ctx, panel, icon, hot) {
   const b = panel.button, k = panel.pxPerMm;
   roundRect(ctx, b.x, b.y, b.w, b.h, BUTTON_RADIUS_MM * k);
-  ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.42)' : 'rgba(255,255,255,0.10)'; // (physics-sandbox's: the focus blue lit, else grey, always outlined)
+  ctx.fillStyle = hot ? ui.accent(0.42) : ui.ink(0.10); // (physics-sandbox's: the focus blue lit, else grey, always outlined)
   ctx.fill();
-  ctx.strokeStyle = hot ? '#5aa0ff' : 'rgba(255,255,255,0.16)';
+  ctx.strokeStyle = hot ? ui.accent() : ui.ink(0.16);
   ctx.lineWidth = (hot ? BUTTON_LINE_MM : BUTTON_LINE_MM / 2) * k;
   ctx.stroke();
   drawMenuItemIcon(ctx, icon, b.x + b.w / 2, b.y + b.h / 2, b.w * 0.66);
@@ -296,7 +298,7 @@ export class RightHudPanel extends CanvasPanel {
    */
   draw(d) {
     const { open, actions = { eat: [], excrete: null, mate: [] }, glyphs, tools, toolsOpen, toolIndex, label, message, style = {}, hover = null } = d;
-    const sig = `${open}|${actions.eat.join(',')}|${actions.excrete}|${(actions.mate ?? []).join(',')}|${tools}|${toolsOpen}|${toolIndex}|${label}|${message || ''}|${style.materials}|${!!style.smooth}|${hover}|${gridMode()}|${this.perRow}|${this.corner}|${this.handleHot}`; // (icons show the grid's block shape)
+    const sig = `${ui.id}|${open}|${actions.eat.join(',')}|${actions.excrete}|${(actions.mate ?? []).join(',')}|${tools}|${toolsOpen}|${toolIndex}|${label}|${message || ''}|${style.materials}|${!!style.smooth}|${hover}|${gridMode()}|${this.perRow}|${this.corner}|${this.handleHot}`; // (icons show the grid's block shape)
     if (sig === this._last) return;
     this._last = sig;
     this.isOpen = open;
@@ -331,16 +333,16 @@ export class RightHudPanel extends CanvasPanel {
     // a row: like Options' buttons
     const pressable = (x, y, w, h, hot) => {
       roundRect(ctx, x, y, w, h, RH_ROW_RADIUS);
-      ctx.fillStyle = hot ? 'rgba(90, 160, 255, 0.42)' : 'rgba(255,255,255,0.10)';
+      ctx.fillStyle = hot ? ui.accent(0.42) : ui.ink(0.10);
       ctx.fill();
-      ctx.strokeStyle = hot ? '#5aa0ff' : 'rgba(255,255,255,0.16)';
+      ctx.strokeStyle = hot ? ui.accent() : ui.ink(0.16);
       ctx.lineWidth = hot ? 4 : 2;
       ctx.stroke();
     };
     toggleButton(ctx, this, 'edit', hover === 'toggle');
     if (!open) return void (this.texture.needsUpdate = true);
     this._drawResizeHandle(ctx);
-    ctx.fillStyle = '#e8ecf6';
+    ctx.fillStyle = ui.text;
     ctx.font = TITLE_FONT(this);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -353,7 +355,7 @@ export class RightHudPanel extends CanvasPanel {
       drawCell(ctx, tokens, r.x + RH_ROW_PAD, cy, gh);
       const gx = r.x + RH_ROW_PAD + cellWidth(ctx, tokens, gh) + 17;
       ctx.font = RH_FONT;
-      ctx.fillStyle = '#e8ecf6';
+      ctx.fillStyle = ui.text;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(name, gx, cy);
@@ -375,14 +377,14 @@ export class RightHudPanel extends CanvasPanel {
       drawMenuItemIcon(ctx, GRID_ICONS[gridMode()], r.x + RH_ROW_PAD + gh / 2, cy, gh);
       const tx = r.x + RH_ROW_PAD + gh + 17;
       ctx.font = RH_FONT;
-      ctx.fillStyle = '#e8ecf6';
+      ctx.fillStyle = ui.text;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('Block:', tx, cy);
       const chevron = RH_ICON, valueRight = r.x + r.w - RH_ROW_PAD - chevron - 17, icon = RH_ICON;
       const room = valueRight - (tx + ctx.measureText('Block: ').width);
       ctx.textAlign = 'right';
-      ctx.fillStyle = message ? '#ffd166' : '#e8ecf6';
+      ctx.fillStyle = message ? ui.caution : ui.text;
       const text = fit(ctx, message || label, message ? room : room - icon - 10);
       ctx.fillText(text, valueRight, cy);
       if (!message) drawToolIcon(ctx, TOOLS[toolIndex], valueRight - ctx.measureText(text).width - 10 - icon / 2, cy, icon, style);
@@ -393,20 +395,20 @@ export class RightHudPanel extends CanvasPanel {
       const wx = RH_PAD + RH_INDENT, wy = wellY, ww = W - RH_PAD - wx, wh = wellH;
       this.slotsY = wy + RH_WELL_PAD;
       roundRect(ctx, wx, wy, ww, wh, 16);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillStyle = ui.well;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.strokeStyle = ui.ink(0.16);
       ctx.lineWidth = 2;
       ctx.stroke();
       TOOLS.forEach((t, i) => {
         const x = RH_SLOTS_X + (i % this.perRow) * (SLOT + SLOT_GAP), y = this.slotsY + Math.floor(i / this.perRow) * (SLOT + SLOT_GAP);
         roundRect(ctx, x, y, SLOT, SLOT, 16);
-        ctx.fillStyle = i === hover ? 'rgba(90, 160, 255, 0.42)' : i === toolIndex ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.07)';
+        ctx.fillStyle = i === hover ? ui.accent(0.42) : i === toolIndex ? ui.ink(0.20) : ui.ink(0.07);
         ctx.fill();
         drawToolIcon(ctx, t, x + SLOT / 2, y + SLOT / 2, SLOT * 0.78, style);
         if (i === toolIndex || i === hover) {
           roundRect(ctx, x - 3, y - 3, SLOT + 6, SLOT + 6, 18);
-          ctx.strokeStyle = i === hover ? '#5aa0ff' : '#ffffff';
+          ctx.strokeStyle = i === hover ? ui.accent() : ui.strong;
           ctx.lineWidth = 7;
           ctx.stroke();
         }
@@ -457,7 +459,7 @@ const SLIDER_TRACK = 280; // a slider's track: as long in every slider (the wind
 // grows into the room the panel has
 const WELL_PAD = 18, KV_ROW = 42, LOG_LINE = 36, LOG_MIN_LINES = 6;
 const KV_FONT = '600 28px system-ui, -apple-system, Segoe UI, sans-serif', MONO_FONT = '400 27px ui-monospace, Consolas, monospace';
-const LOG_COLORS = { log: '#e8ecf6', info: '#9cc8ff', warn: '#ffd166', error: '#ff8a80' };
+const LOG_COLORS = { get log() { return ui.text; }, get info() { return ui.link; }, get warn() { return ui.caution; }, get error() { return ui.warn; } };
 /** A section's readouts' height: its key / value box, its log box (`logLines` lines). */
 const wellHeight = (section, logLines) =>
   (section.rows ? 2 * WELL_PAD + section.rows.length * KV_ROW + BUTTON_GAP : 0) +
@@ -470,9 +472,9 @@ const GRAPH_BOX_H = 2 * WELL_PAD + GRAPH_H + 10 + Math.ceil(GRAPH_SERIES.length 
 /** A section's dark framed box (x, y, w, h). */
 function well(ctx, x, y, w, h) {
   roundRect(ctx, x, y, w, h, 18);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillStyle = ui.well;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.strokeStyle = ui.wellBorder;
   ctx.lineWidth = 2;
   ctx.stroke();
 }
@@ -540,7 +542,7 @@ export class MenuPanel extends CanvasPanel {
   draw(model, hoverId, highlight = false) {
     this._easeMeters(model);
     // (a log counts by its version: its lines aren't compared every frame)
-    const sig = JSON.stringify([model, hoverId, highlight, Math.round(this.scroll), this.canvas.width, this.canvas.height, this.corner, this.handleHot], (k, v) => (k === 'log' || k === 'graph' ? undefined : v)); // (the log and graph change with logVersion / graphVersion)
+    const sig = JSON.stringify([ui.id, model, hoverId, highlight, Math.round(this.scroll), this.canvas.width, this.canvas.height, this.corner, this.handleHot], (k, v) => (k === 'log' || k === 'graph' ? undefined : v)); // (the log and graph change with logVersion / graphVersion)
     if (sig === this._last) return;
     this._last = sig;
     this.isOpen = !!model;
@@ -566,7 +568,7 @@ export class MenuPanel extends CanvasPanel {
     if (model) {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = ui.strong;
       ctx.font = TITLE_FONT(this);
       const tx = this.button.x + MENU_BTN + 24;
       ctx.fillText(fit(ctx, model.title, W - MENU_PAD - tx - this._gripPx), tx, this.button.y + MENU_BTN / 2);
@@ -581,7 +583,7 @@ export class MenuPanel extends CanvasPanel {
         const span = this.view.y1 - this.view.y0, thumb = Math.max(40, (span * span) / (span + this.maxScroll));
         const ty = this.view.y0 + (span - thumb) * (this.scroll / this.maxScroll);
         roundRect(ctx, W - 23, ty, 8, thumb, 4); // (in the margin, right of the buttons)
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillStyle = ui.ink(0.35);
         ctx.fill();
       }
       this._drawResizeHandle(ctx);
@@ -649,14 +651,14 @@ export class MenuPanel extends CanvasPanel {
     const hover = it.id === hoverId && !it.disabled;
     roundRect(ctx, bx, y, bw, bh, 20); // (physics-sandbox's 18 at its 62-px rows, to this one's 70)
     ctx.fillStyle = it.disabled
-      ? 'rgba(255,255,255,0.04)'
+      ? ui.ink(0.04)
       : hover
-        ? 'rgba(90, 160, 255, 0.42)'
+        ? ui.accent(0.42)
         : it.accent
-          ? 'rgba(90, 160, 255, 0.25)'
-          : 'rgba(255,255,255,0.10)';
+          ? ui.accent(0.25)
+          : ui.ink(0.10);
     ctx.fill();
-    ctx.strokeStyle = hover ? '#5aa0ff' : 'rgba(255,255,255,0.16)'; // (lit: the focus blue; else outlined, as every project's)
+    ctx.strokeStyle = hover ? ui.accent() : ui.ink(0.16); // (lit: the focus blue; else outlined, as every project's)
     ctx.lineWidth = hover ? 4 : 2;
     ctx.stroke();
     // icon on the left, then the label (left-aligned), optional sub-text on the right
@@ -682,11 +684,11 @@ export class MenuPanel extends CanvasPanel {
       if (it.disabled) ctx.globalAlpha *= 0.45;
       ctx.lineCap = 'round';
       ctx.lineWidth = 10;
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.strokeStyle = ui.ink(0.25);
       ctx.beginPath(); ctx.moveTo(track.x0, ty); ctx.lineTo(track.x1, ty); ctx.stroke();
-      ctx.strokeStyle = '#5aa0ff';
+      ctx.strokeStyle = ui.accent();
       ctx.beginPath(); ctx.moveTo(track.x0, ty); ctx.lineTo(kx, ty); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = ui.strong;
       ctx.beginPath(); ctx.arc(kx, ty, 17, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       right = track.x0 - 24;
@@ -695,13 +697,13 @@ export class MenuPanel extends CanvasPanel {
       ctx.font = '400 24px system-ui, -apple-system, Segoe UI, sans-serif';
       const sub = fit(ctx, it.sub, bw * 0.3);
       ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillStyle = ui.ink(0.55);
       ctx.fillText(sub, right, y + bh / 2);
       right -= ctx.measureText(sub).width + 24;
     }
     ctx.font = '500 34px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillStyle = it.disabled ? 'rgba(255,255,255,0.4)' : '#ffffff';
+    ctx.fillStyle = it.disabled ? ui.ink(0.4) : ui.strong;
     // "Name: Value": the name on the left, the value against the right edge
     const { name, value } = splitLabel(it.label);
     ctx.fillText(fit(ctx, name, right - tx), tx, y + bh / 2);
@@ -727,9 +729,9 @@ export class MenuPanel extends CanvasPanel {
       const hover = option.id === hoverId && !option.disabled;
       ctx.globalAlpha = option.disabled ? 0.4 : 1;
       roundRect(ctx, ox, oy, ow, OPTION_H, 14);
-      ctx.fillStyle = hover ? 'rgba(90, 160, 255, 0.42)' : option.selected ? 'rgba(90, 160, 255, 0.28)' : 'rgba(255,255,255,0.05)';
+      ctx.fillStyle = hover ? ui.accent(0.42) : option.selected ? ui.accent(0.28) : ui.ink(0.05);
       ctx.fill();
-      ctx.strokeStyle = hover ? 'rgba(90, 160, 255, 0.9)' : option.selected ? 'rgba(90, 160, 255, 0.7)' : 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = hover ? ui.accent(0.9) : option.selected ? ui.accent(0.7) : ui.ink(0.12);
       ctx.lineWidth = hover ? 4 : 2;
       ctx.stroke();
       let tx = ox + 18;
@@ -741,7 +743,7 @@ export class MenuPanel extends CanvasPanel {
       ctx.font = OPTION_FONT;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = ui.strong;
       ctx.fillText(fit(ctx, option.label, ox + ow - 18 - tx - (option.selected ? CHECK + 10 : 0)), tx, oy + OPTION_H / 2);
       ctx.globalAlpha = 1;
       if (!option.disabled) this.rects.push({ id: option.id, x: ox, y: oy, w: ow, h: OPTION_H });
@@ -761,10 +763,10 @@ export class MenuPanel extends CanvasPanel {
     rows.forEach(([k, v], i) => {
       const cy = y + WELL_PAD + (i + 0.5) * KV_ROW;
       ctx.font = KV_FONT;
-      ctx.fillStyle = 'rgba(232,236,246,0.6)';
+      ctx.fillStyle = ui.muted;
       ctx.fillText(fit(ctx, k, keyW), x + WELL_PAD, cy);
       ctx.font = MONO_FONT;
-      ctx.fillStyle = '#e8ecf6';
+      ctx.fillStyle = ui.text;
       ctx.fillText(fit(ctx, v, x + w - WELL_PAD - vx), vx, cy);
     });
     return y + h + BUTTON_GAP;
@@ -790,11 +792,11 @@ export class MenuPanel extends CanvasPanel {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.font = KV_FONT;
-      ctx.fillStyle = '#e8ecf6';
+      ctx.fillStyle = ui.text;
       const label = `${s.name} `;
       ctx.fillText(fit(ctx, label, colW - 120), lx + 66, ly);
       ctx.font = MONO_FONT;
-      ctx.fillStyle = 'rgba(232,236,246,0.6)';
+      ctx.fillStyle = ui.muted;
       ctx.fillText(String(now[s.id]), lx + 66 + Math.min(ctx.measureText(label).width + 4, colW - 120), ly);
     });
     return y + GRAPH_BOX_H + BUTTON_GAP;
@@ -810,12 +812,12 @@ export class MenuPanel extends CanvasPanel {
     ctx.font = MONO_FONT;
     const maxW = w - 2 * WELL_PAD;
     if (!log.length) {
-      ctx.fillStyle = 'rgba(232,236,246,0.6)';
+      ctx.fillStyle = ui.muted;
       ctx.fillText('No log output yet', x + WELL_PAD, y + WELL_PAD + LOG_LINE / 2);
     }
     log.slice(-n).forEach((e, i) => {
       const cy = y + WELL_PAD + (i + 0.5) * LOG_LINE;
-      ctx.fillStyle = 'rgba(232,236,246,0.6)';
+      ctx.fillStyle = ui.muted;
       const t = `${e.t} `;
       ctx.fillText(t, x + WELL_PAD, cy);
       const tw = ctx.measureText(t).width;
@@ -882,7 +884,7 @@ export class ViewPanel extends CanvasPanel {
 
   /** `hot`: the button is pointed at. */
   draw(hot) {
-    const sig = `${hot}`;
+    const sig = `${ui.id}|${hot}`;
     if (sig === this._last) return;
     this._last = sig;
     const { ctx, canvas } = this;

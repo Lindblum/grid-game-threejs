@@ -4,6 +4,7 @@
 // motion-controllers profile's nodes for it); the labels stand in a column out to the side of the controller as you see it
 // (top to bottom as the buttons sit). Labels with no text are hidden.
 import * as THREE from 'three';
+import { ui } from './theme.js';
 
 /** The components labelled, in the column's order (top to bottom). */
 const COMPONENTS = ['menu', 'y-button', 'b-button', 'x-button', 'a-button', 'xr-standard-thumbstick', 'xr-standard-trigger', 'xr-standard-squeeze'];
@@ -68,8 +69,9 @@ class Label {
 
   /** Shows `text` (lines split by \n), redrawing only when it changed; anchored at its `side` edge ('left': the label's left edge is at its position; 'center': its middle). */
   setText(text, side) {
-    if (text === this.text && side === this.side) return;
+    if (this.theme === ui.id && text === this.text && side === this.side) return;
     this.text = text;
+    this.theme = ui.id;
     this.side = side;
     const lines = text.split('\n');
     const h = lines.length * LINE_PX + PAD_PX * 2;
@@ -85,11 +87,11 @@ class Label {
     ctx.font = `600 ${FONT_PX}px system-ui, sans-serif`;
     const w = Math.min(CANVAS_W, Math.max(...lines.map((l) => ctx.measureText(l).width)) + PAD_PX * 2);
     const x0 = side === 'left' ? 0 : side === 'center' ? (CANVAS_W - w) / 2 : CANVAS_W - w; // (the box hugs the edge nearest the controller)
-    ctx.fillStyle = 'rgba(12, 16, 24, 0.78)';
+    ctx.fillStyle = ui.label;
     ctx.beginPath();
     ctx.roundRect(x0, 0, w, h, 14);
     ctx.fill();
-    ctx.fillStyle = '#eef3fa';
+    ctx.fillStyle = ui.text;
     ctx.textBaseline = 'middle';
     lines.forEach((l, i) => ctx.fillText(l, x0 + PAD_PX, PAD_PX + LINE_PX * (i + 0.5)));
     this.texture.needsUpdate = true;

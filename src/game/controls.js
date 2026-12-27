@@ -124,6 +124,18 @@ const OBSERVER_CONTROLS = [
     xr: { g: ['text:—'], t: 'Options → Accessibility → Direction Guides' },
   },
   {
+    action: 'View Mode: Normal',
+    mk: { g: ['key:Alt', 'sep:+', 'key:2'], t: 'Alt + 2: View Mode to Normal' },
+    pad: { g: ['text:—'], t: 'Options → Display → View Mode' },
+    xr: { g: ['text:—'], t: 'Options → Display → View Mode' },
+  },
+  {
+    action: 'View Mode: 3D: SBS (Half)',
+    mk: { g: ['key:Alt', 'sep:+', 'key:3'], t: 'Alt + 3: View Mode to 3D: SBS (Half)' },
+    pad: { g: ['text:—'], t: 'Options → Display → View Mode' },
+    xr: { g: ['text:—'], t: 'Options → Display → View Mode' },
+  },
+  {
     action: 'Menu back',
     mk: { g: ['key:Esc'], t: 'Esc' },
     pad: { g: ['pad:B'], t: 'B' },

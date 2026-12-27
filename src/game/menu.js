@@ -1,9 +1,9 @@
 import { ABOUT_LINKS, LINK_PREFIX, aboutRows } from './about.js';
 import { CONTROL_SCHEMAS } from './controls.js';
-import { INPUT_NAMES } from './controlsGuide.js';
 import { GRIDS, GRID_IDS } from './grids.js';
 import { MATERIALS } from './geometry.js';
 import { PERFORMANCE_TOGGLE } from './perf.js';
+import { THEMES, themeOptions } from './theme.js';
 // The Options menu model, shared by the DOM panel (top-left, under its gear button) and the
 // canvas panel (XR, docked to the left controller). Opening it pauses the game.
 // Screens (state.menu): 'main' (Options), and File's 'load' and 'save'.
@@ -198,6 +198,19 @@ function viewUnavailableReason(view, state) {
   return 'WebXR isn’t available here. Open the game in a headset browser over HTTPS for XR.';
 }
 
+/** Options → Display → Theme: the menus' colours (theme.js); `state.themeShown`: the one shown, the system's light or dark until one's chosen. */
+const THEME_LABELS = Object.fromEntries(themeOptions().map((t) => [t.value, t.label]));
+const THEME_ICONS = Object.fromEntries(themeOptions().map((t) => [t.value, t.icon]));
+function themeItem(state) {
+  return {
+    id: 'theme',
+    label: `Theme: ${THEME_LABELS[state.themeShown]}`,
+    icon: 'theme',
+    title: "The menus' colours (until you choose, your system's light or dark)",
+    dropdown: dropdown(state, 'theme', THEMES, state.themeShown, THEME_LABELS, THEME_ICONS),
+  };
+}
+
 /** Options → Display → View Mode: a dropdown of every view, the ones this device can't show disabled. */
 function viewItem(state) {
   const view = currentView(state);
@@ -255,6 +268,7 @@ function materialsItem(state) {
 function displayItems(state) {
   const stereo = !state.inXR && SCREEN_STEREO_VIEWS.includes(state.screenView);
   return [
+    themeItem(state),
     viewItem(state),
     // 3D views: how strong, and at what distance the screen is (only those views have them)
     {
@@ -446,7 +460,7 @@ export function menuModel(state) {
       title: GAME_TITLE,
       items: [
         { id: 'file', label: 'File', icon: 'file', section: { open: state.section === 'file', items: fileItems(state) } },
-        { id: 'controls', label: `Controls: ${INPUT_NAMES[state.inputDevice] ?? INPUT_NAMES.mk}`, icon: 'controls', section: { open: state.section === 'controls', table: schema.id, input: state.inputDevice, items: controlsItems(state) } },
+        { id: 'controls', label: 'Controls', icon: 'controls', section: { open: state.section === 'controls', table: schema.id, input: state.inputDevice, items: controlsItems(state) } },
         { id: 'display', label: 'Display', icon: 'display', section: { open: state.section === 'display', items: displayItems(state) } },
         { id: 'accessibility', label: 'Accessibility', icon: 'accessibility', section: { open: state.section === 'accessibility', items: accessibilityItems(state) } },
         { id: 'other', label: 'Other', icon: 'other', section: { open: state.section === 'other', items: otherItems(state) } },

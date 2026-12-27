@@ -12,7 +12,9 @@ import { debugModel } from './game/debugModel.js';
 import { debugSections } from './game/debugSections.js';
 import { GRAPH_SERIES, drawPopGraph } from './game/popGraph.js';
 import { formatTime, headerIcons, headerTexts } from './game/headerLabel.js';
+import { getTheme } from './game/theme.js';
 import { playTick } from './game/audio.js';
+import { useViewKeys } from './viewKeys.js';
 import { PERFORMANCE_TOGGLE, getPerf, subscribePerf } from './game/perf.js';
 
 /** How far (px) a press may move before its release no longer counts as a click. */
@@ -106,6 +108,15 @@ function Overlay({ engine }) {
   // of the screen (see .eye in styles.css)
   const stereo = !s.inXR && ['sbs', 'sbsFull'].includes(s.screenView) ? s.screenView : null;
   useMirroredScroll(!!stereo);
+  // Alt + 2: Normal; Alt + 3: 3D: SBS (Half)
+  useViewKeys({
+    view: s.inXR ? 'hmd' : s.screenView,
+    views: s.views,
+    pick: (next) => {
+      playTick();
+      engine.selectView(next);
+    },
+  });
   if (!stereo) return <OverlayView engine={engine} s={s} />;
   return ['left', 'right'].map((eye) => (
     <div key={eye} className={`eye eye-${stereo} eye-${eye}`}>
@@ -452,7 +463,7 @@ function PopGraph({ history, version, view, iconStyle }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, h);
     drawPopGraph(ctx, history, { w: width, h, log, hidden, font: 11, turns: view.turns, zoom: view.zoom, style: iconStyle });
-  }, [history, version, width, hidden, log, view, iconStyle?.materials, iconStyle?.smooth]);
+  }, [history, version, width, hidden, log, view, iconStyle?.materials, iconStyle?.smooth, getTheme()]);
   const toggle = (id) => {
     const next = new Set(hidden);
     if (!next.delete(id)) next.add(id);
@@ -609,7 +620,7 @@ function ActionGlyph({ tokens }) {
  */
 function ControlsGuide({ s }) {
   const schema = CONTROL_SCHEMAS[s.controlSchema] ?? CONTROL_SCHEMAS.observer;
-  const guide = useMemo(() => controlsGuide(s.inputDevice, guideControls(schema)), [s.inputDevice, schema]);
+  const guide = useMemo(() => controlsGuide(s.inputDevice, guideControls(schema)), [s.inputDevice, schema, s.themeShown]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div dangerouslySetInnerHTML={{ __html: guide.svg }} />;
 }
 

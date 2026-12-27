@@ -32,6 +32,7 @@ import { debugModel } from './debugModel.js';
 import { HeaderPlaque, lastWasTouch } from './headerLabel.js';
 import { PERFORMANCE_TOGGLE, getPerf, perfFrameEnd, perfFrameStart, performancePanel, setPerf, watchPerf } from './perf.js';
 import { stepCell } from './stepCell.js';
+import { THEMES, applyTheme, getTheme, subscribeTheme } from './theme.js';
 import { menuModel, focusCells, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, pageFocusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
@@ -281,6 +282,8 @@ export class Engine {
       stereoDepth: STEREO_DEPTH.default, // Options → Display (3D views): × the eyes' separation (_stereoEyeSep)
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
+      theme: null, // Options → Display → Theme: the menus' colours, as chosen (null: the system's light or dark)
+      themeShown: getTheme(), // ...and the one shown (theme.js)
       textSize: TEXT_SIZE.default, // Options → Accessibility → Text Size: the page UI's text, a multiplier
       textSizeDragged: null, // ...while its slider's dragged: only its label shows it, till it's let go (dragTextSize)
       graphView: loadGraphView(), // Debug → Graphs: its zoom (popGraph.js GRAPH_VIEW)
@@ -346,6 +349,7 @@ export class Engine {
     setPerf({ renderer: this.renderer });
     this._bindEvents();
     this._detectXR();
+    subscribeTheme(() => this.setState({ themeShown: getTheme() }));
     this._applyOptions(loadOptionsCookie()); // Options saved last time (cookie), if any
     // Controls → Gyro Turning: the pad picked before is found again by itself (Gyro Controller picks one)
     subscribeGyro(() => this.setState({ gyro: { ...this.state.gyro, name: gyroName() } }));
@@ -414,7 +418,7 @@ export class Engine {
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'performanceOpen', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
+  static OPTION_KEYS = ['theme', 'musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'performanceOpen', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -496,6 +500,7 @@ export class Engine {
     if (typeof saved.movementGuides === 'boolean' && !bool('directionGuides')) this.setState({ directionGuides: saved.movementGuides }); // (its old name)
     for (const k of ['rain', 'creative', 'debugMode', 'performanceOpen', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
     watchPerf(this.state.performanceOpen);
+    if (THEMES.includes(saved.theme)) this.setTheme(saved.theme);
     if (typeof saved.textSize === 'number') this.setTextSize(saved.textSize);
     if (typeof saved.xrResolution === 'number') this.setXRResolution(saved.xrResolution);
     if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
@@ -1059,7 +1064,7 @@ export class Engine {
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       this.cycleTool(-1);
-    } else if (/^[0-9]$/.test(e.key)) {
+    } else if (/^[0-9]$/.test(e.key) && !e.altKey) { // (Alt + 2, 3: View Mode, viewKeys.js)
       const i = e.key === '0' ? 9 : Number(e.key) - 1; // 1–9 = tools 1–9, 0 = tool 10
       if (i < TOOLS.length) this.selectTool(i);
     }
@@ -3018,14 +3023,15 @@ export class Engine {
       if (isDisabledChoice(menuModel(s), id)) return; // a choice this device can't use
       // a choice from a dropdown's list, which then closes
       this.setState({ dropdown: null });
+      if (pick.id === 'theme') return this.setTheme(pick.choice);
       if (pick.id === 'background') return this._setBackground(pick.choice);
       if (pick.id === 'materials') return this._setMaterials(pick.choice);
       if (pick.id === 'view') return this.selectView(pick.choice);
       if (pick.id === 'new') return this.newScene(undefined, null, pick.choice); // New: a world in the grid mode picked
       return;
     }
-    // New, View Mode, Background and Materials open (or close) their dropdowns; any other button closes one
-    if (id === 'new' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
+    // New, Theme, View Mode, Background and Materials open (or close) their dropdowns; any other button closes one
+    if (id === 'new' || id === 'theme' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
     if (s.dropdown) this.setState({ dropdown: null });
     if (id === 'load' || id === 'save') {
       this.setState({ menu: id, page: 0 });
@@ -3100,6 +3106,13 @@ export class Engine {
   }
 
   /** Options → Display → Background: 'solid', 'skybox' or 'passthrough'. */
+  /** Options → Display → Theme: the menus' colours (theme.js). */
+  setTheme(next) {
+    if (!THEMES.includes(next)) return;
+    this.setState({ theme: next });
+    applyTheme(next);
+  }
+
   _setBackground(next) {
     if (!BACKGROUNDS.includes(next)) return;
     const s = this.state;

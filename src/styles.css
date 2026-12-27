@@ -1,9 +1,11 @@
 :root {
-  --panel-bg: rgba(10, 14, 28, 0.72); /* (physics-sandbox's panel, label and text colours: threejs-ui README) */
-  --panel-border: rgba(255, 255, 255, 0.14);
-  --text: #e8ecf6;
-  --muted: #9aa3b8;
-  --accent: #5aa0ff;
+  /* (the colours, --text, --panel, --border, --muted, --ui-ink, --ui-accent, --ui-well-bg…, are Display → Theme's: set by theme.js) */
+  --panel-bg: var(--panel);
+  --panel-border: var(--border);
+  --accent: rgb(var(--ui-accent));
+  --ui-panel-bg: var(--panel);
+  --ui-field-bg: rgb(var(--ui-ink) / 0.09);
+  --ui-field-border: var(--border);
   --text-scale: 1; /* Options → Accessibility → Text Size (set by the engine) */
   /* the side-panel pattern (Options, Debug; shared with our other apps): every panel, field
      and gap takes its size from these, so they stay consistent */
@@ -16,11 +18,6 @@
   --ui-icon: calc(20px * var(--text-scale));    /* a field's icon (the corner buttons' too): grows with Text Size */
   --ui-radius: 8px;       /* a field's corners */
   --ui-panel-radius: 12px;
-  --ui-panel-bg: rgba(10, 14, 28, 0.72);
-  --ui-field-bg: rgba(255, 255, 255, 0.09);
-  --ui-field-border: rgba(255, 255, 255, 0.14);
-  --ui-well-bg: rgba(0, 0, 0, 0.22); /* a darkened text field (readouts, logs, text boxes) */
-  --ui-well-border: rgba(255, 255, 255, 0.16);
   --header-top: max(12px, env(safe-area-inset-top)); /* the Header Label's top; toasts come beneath it */
   font-size: calc(16px * var(--text-scale));
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -50,17 +47,17 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .btn {
   font: inherit;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgb(var(--ui-ink) / 0.09);
+  border: 1px solid rgb(var(--ui-ink) / 0.14);
   border-radius: var(--ui-radius); /* (physics-sandbox's 8 px, as every project's buttons) */
   min-height: 34px;
   padding: 4px 10px;
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
-.btn:hover:not(:disabled) { background: rgba(90, 160, 255, 0.3); border-color: rgba(90, 160, 255, 0.7); }
+.btn:hover:not(:disabled) { background: rgb(var(--ui-accent) / 0.3); border-color: rgb(var(--ui-accent) / 0.7); }
 .btn:disabled { opacity: 0.45; cursor: default; }
-.btn.accent { background: rgba(90, 160, 255, 0.28); border-color: rgba(156, 200, 255, 0.6); }
+.btn.accent { background: rgb(var(--ui-accent) / 0.28); border-color: rgb(var(--ui-accent) / 0.6); }
 
 
 .crosshair {
@@ -129,7 +126,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .tool-slots { display: flex; flex-wrap: wrap; gap: var(--ui-gap); }
 /* Options → Controls: the drawing of what the input in use does (threejs-ui's controlsGuide.js) */
 /* Controls' drawing: in a well, as every read-only panel, indented as the settings above it */
-.controls-guide { padding: var(--ui-pad-x); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: var(--ui-radius); background: rgba(0, 0, 0, 0.22); }
+.controls-guide { padding: var(--ui-pad-x); border: 1px solid var(--ui-well-border); border-radius: var(--ui-radius); background: var(--ui-well-bg); }
 .controls-guide svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; } /* (wider, its text would outgrow the menu's) */
 .tool-slots > .slot { width: 44px; flex: none; }
 .side-header { display: flex; align-items: center; gap: var(--ui-pad-x); margin-bottom: var(--ui-gap); flex: none; }
@@ -141,7 +138,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   min-height: 0; flex: 1 1 auto;
   margin-right: calc(-1 * var(--ui-panel-pad)); padding-right: var(--ui-panel-pad); /* the scrollbar sits in the panel's padding, not over the fields */
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+  scrollbar-width: thin; scrollbar-color: rgb(var(--ui-ink) / 0.3) transparent;
 }
 .menu-items { display: flex; flex-direction: column; gap: var(--ui-gap); }
 .menu-items.menu-back { margin-bottom: var(--ui-gap); } /* Back sits at the top, above the rest of the panel */
@@ -167,12 +164,12 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   min-height: var(--ui-field-h);
   padding: var(--ui-pad-y) var(--ui-pad-x);
   border-radius: var(--ui-radius);
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ui-ink) / 0.05);
+  border-color: rgb(var(--ui-ink) / 0.1);
   text-align: left;
 }
 .menu-option .menu-icon { width: var(--ui-icon); height: var(--ui-icon); flex: none; }
-.menu-option.selected { background: rgba(90, 160, 255, 0.28); border-color: rgba(90, 160, 255, 0.7); } /* (the focus ring's blue, #5aa0ff: physics-sandbox's) */
+.menu-option.selected { background: rgb(var(--ui-accent) / 0.28); border-color: rgb(var(--ui-accent) / 0.7); } /* (the focus ring's colour) */
 .menu-option .option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-new-btn { display: flex; align-items: center; gap: var(--ui-pad-x); min-height: var(--ui-field-h); padding: var(--ui-pad-y) var(--ui-pad-x); border-radius: var(--ui-radius); white-space: nowrap; }
 .save-new-btn .menu-icon { width: var(--ui-icon); height: var(--ui-icon); }
@@ -230,9 +227,9 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .graph-icon { width: 18px; height: 18px; }
 .graph-key.dashed { border-top-style: dashed; }
 .graph-log { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); cursor: pointer; }
-.debug-log .log-info { color: #9cc8ff; }
-.debug-log .log-warn { color: #ffd166; }
-.debug-log .log-error { color: #ff8a80; }
+.debug-log .log-info { color: var(--ui-link); }
+.debug-log .log-warn { color: var(--ui-caution); }
+.debug-log .log-error { color: var(--ui-warn); }
 .debug-log .log-empty { color: var(--muted); }
 /* dictating: the microphone button glows red */
 /* the hidden field the XR system keyboard types into: focusable, but out of sight */
@@ -264,14 +261,14 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 .resize-grip:hover, .resize-grip:hover::after { opacity: 1; }
 /* visible, slim scrollbars (menu list) */
-.menu-items { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.35) transparent; }
+.menu-items { scrollbar-width: thin; scrollbar-color: rgb(var(--ui-ink) / 0.35) transparent; }
 .menu-items::-webkit-scrollbar { width: 8px; height: 8px; }
-.menu-items::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.35); border-radius: 4px; }
+.menu-items::-webkit-scrollbar-thumb { background: rgb(var(--ui-ink) / 0.35); border-radius: 4px; }
 .menu-items::-webkit-scrollbar-track { background: transparent; }
 .slot {
   width: clamp(30px, 7vw, 60px); aspect-ratio: 1;
   padding: 4px; border-radius: 10px; cursor: pointer;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ui-ink) / 0.07);
   border: 2px solid transparent;
 }
 .hud-left .hud-label { justify-content: center; }
@@ -285,11 +282,11 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .hud-time { padding-bottom: 2px; } /* time and Mean Diameter sit together above the Menu button */
 .hud-diameter { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .slot img { width: 100%; height: 100%; display: block; pointer-events: none; }
-.slot:hover { background: rgba(255, 255, 255, 0.14); }
+.slot:hover { background: rgb(var(--ui-ink) / 0.14); }
 .slot.selected {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: #fff;
-  box-shadow: 0 0 0 2px rgba(90, 160, 255, 0.7), 0 0 14px rgba(90, 160, 255, 0.5);
+  background: rgb(var(--ui-ink) / 0.2);
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px rgb(var(--ui-accent) / 0.7), 0 0 14px rgb(var(--ui-accent) / 0.5);
 }
 
 /* the Header Label (threejs-ui README): the mode icons and the cells' shape, a | divider, the game time;
@@ -300,7 +297,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   display: flex; align-items: center; gap: var(--ui-pad-x); line-height: 1; white-space: nowrap; pointer-events: none;
   min-height: var(--ui-field-h); padding: 0 var(--ui-pad-x);
   font-size: calc(14px * var(--text-scale)); font-variant-numeric: tabular-nums;
-  background: rgba(10, 14, 28, 0.85); border: 1px solid var(--ui-field-border); border-radius: var(--ui-radius);
+  background: var(--ui-label-bg); border: 1px solid var(--ui-field-border); border-radius: var(--ui-radius);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .header-icons { display: flex; align-items: center; gap: var(--ui-gap); padding: 3px var(--ui-pad-x) 3px 0; border-right: 1px solid var(--ui-field-border); }
@@ -314,7 +311,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   border-radius: 12px; padding: 10px 16px; font-size: calc(14px * var(--text-scale));
   max-width: calc(100% - 32px); pointer-events: none;
 }
-.toast.error { border-color: #ff6b6b; color: #ffd0d0; }
+.toast.error { border-color: var(--ui-warn-bar); color: var(--ui-warn); }
 
 /* the handheld XR view (phones without WebXR AR): tap anywhere to click, ✕ to leave */
 .cardboard { position: fixed; inset: 0; cursor: pointer; z-index: 4; } /* under the HUD (XR: Phone AR shows it) */
@@ -325,7 +322,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .cardboard-exit {
   position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   width: 40px; height: 40px; padding: 0; border-radius: 50%;
-  color: var(--text); background: rgba(10, 14, 28, 0.6); border: 1px solid var(--panel-border); font-size: calc(18px * var(--text-scale));
+  color: var(--text); background: var(--ui-label-bg); border: 1px solid var(--panel-border); font-size: calc(18px * var(--text-scale));
 }
 
 .xr-note {
@@ -334,7 +331,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 }
 
 /* gamepad focus (after .accent so it wins) */
-.btn.focused, .slot.focused { background: rgba(90, 160, 255, 0.42); border-color: rgba(90, 160, 255, 0.9); outline: 2px solid #5aa0ff; outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */
+.btn.focused, .slot.focused { background: rgb(var(--ui-accent) / 0.42); border-color: rgb(var(--ui-accent) / 0.9); outline: 2px solid rgb(var(--ui-accent)); outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */
 
 /* A well (Options → About), read-only: darkened and framed; names dimmed, values beside them, wrapping (as earth-threejs's); About's text can be selected, to copy the version */
 .menu-well {
@@ -344,21 +341,21 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   row-gap: 2px;
   contain: inline-size; /* (long text wraps; it doesn't widen the panel) */
   padding: var(--ui-pad-y) var(--ui-pad-x);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--ui-well-border);
   border-radius: var(--ui-radius);
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--ui-well-bg);
   font-size: calc(13px * var(--text-scale));
   line-height: 1.4;
 }
 .menu-well .well-name { color: var(--muted); font-weight: 600; }
 .menu-well .well-value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .menu-well .well-value.metered { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-pad-x); }
-.menu-well .well-value.warn { color: #ff8a8a; }
+.menu-well .well-value.warn { color: var(--ui-warn); }
 .menu-well.selectable { user-select: text; cursor: text; }
 /* a row's bar (the Performance panel's): a slider's track, filled to its share, sliding between updates */
-.menu-meter { flex: 0 1 auto; width: calc(120px * var(--text-scale)); height: calc(8px * var(--text-scale)); border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.menu-meter { flex: 0 1 auto; width: calc(120px * var(--text-scale)); height: calc(8px * var(--text-scale)); border-radius: 999px; background: rgb(var(--ui-ink) / 0.18); overflow: hidden; }
 .menu-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.5s linear, background-color 0.3s; }
-.well-value.warn .menu-meter > span { background: #ff5a5a; }
-.menu-well a { color: #8fbcff; border-radius: 3px; text-underline-offset: 2px; }
-.menu-well a:hover { color: #fff; }
-.menu-well a:focus-visible, .menu-well a.focused { outline: 2px solid #5aa0ff; outline-offset: 2px; }
+.well-value.warn .menu-meter > span { background: var(--ui-warn-bar); }
+.menu-well a { color: var(--ui-link); border-radius: 3px; text-underline-offset: 2px; }
+.menu-well a:hover { color: var(--text); }
+.menu-well a:focus-visible, .menu-well a.focused { outline: 2px solid rgb(var(--ui-accent)); outline-offset: 2px; }

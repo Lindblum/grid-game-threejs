@@ -5,6 +5,7 @@
 // panel (App.jsx) and the XR one (xrPanels.js) alike.
 import { BLOCK, BLOCK_TYPES } from './blocks.js';
 import { drawToolIcon } from './icons.js';
+import { ui } from './theme.js';
 
 /** The series graphed: every critter type, then these. */
 const OTHER_KEYS = ['WOOD', 'BERRY', 'LEAVES', 'GLOP', 'SLOP', 'PLOP'];
@@ -94,6 +95,15 @@ function niceStep(max, n = 4) {
  * `zoom`: the counts stretched up that much (GRAPH_VIEW). `hidden`: series ids left out. `font`: px.
  */
 export function drawPopGraph(ctx, history, { x = 0, y = 0, w, h, log = false, hidden = new Set(), font = 11, colors = {}, turns = GRAPH_TURNS, zoom = 1, style = {} } = {}) {
+  // (its lines are the blocks' colours, made for a dark ground: in a light theme it has its own)
+  if (ui.scheme === 'light') {
+    ctx.save();
+    ctx.fillStyle = '#1c2436';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.restore();
+  }
   const C = { grid: 'rgba(255,255,255,0.08)', axis: 'rgba(255,255,255,0.45)', ...colors };
   const shown = GRAPH_SERIES.filter((s) => !hidden.has(s.id));
   const n = Math.min(history.turns.length, Math.max(2, Math.round(turns)));

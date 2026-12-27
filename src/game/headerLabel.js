@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GRID_ICONS, VIEW_ICONS, currentView } from './menu.js';
 import { drawMenuItemIcon } from './menuIcons.js';
+import { ui } from './theme.js';
 import { blockProps } from './blocks.js';
 
 /** Each input's icon (threejs-ui's names). */
@@ -90,7 +91,7 @@ export class HeaderPlaque {
 
   /** One line, the panel only as wide as it needs, centred (the shared drawHeaderLabel's `parts`). */
   draw(icons, texts) {
-    const sig = `${icons.join()}|${texts.join('|')}`;
+    const sig = `${ui.id}|${icons.join()}|${texts.join('|')}`;
     if (sig === this._last) return;
     this._last = sig;
     const { canvas } = this, ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
@@ -108,9 +109,9 @@ export class HeaderPlaque {
     ctx.translate((w - full) / 2, h / 2);
     ctx.beginPath();
     ctx.roundRect(0, -h / 2 + 4, full, h - 8, 24);
-    ctx.fillStyle = 'rgba(10, 14, 28, 0.85)';
+    ctx.fillStyle = ui.label;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = ui.border;
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.beginPath();
@@ -122,7 +123,7 @@ export class HeaderPlaque {
     icons.forEach((name, i) => drawMenuItemIcon(ctx, name, pad + i * (size + gap) + size / 2, 0, size * 0.86));
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#e8ecf6';
+    ctx.fillStyle = ui.text;
     texts.forEach((text, i) => ctx.fillText(text, dividers[i] + pad, ctx.measureText('0').actualBoundingBoxAscent / 2));
     ctx.restore();
     this.texture.needsUpdate = true;

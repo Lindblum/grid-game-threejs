@@ -1,6 +1,8 @@
 // A well (Options → About, and round Controls' drawing) on the XR panel's canvas (as earth-threejs's): a
 // dark framed box; About's rows [name, value] with names dimmed on the left and values wrapped beside them.
 
+import { ui } from './theme.js';
+
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** From a well's edge to what's in it. */
 export const PAD = 18;
@@ -51,9 +53,9 @@ export function layoutWell(rows, w) {
 export function drawWellFrame(ctx, r) {
   ctx.beginPath();
   ctx.roundRect(r.x, r.y, r.w, r.h, 18);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fillStyle = ui.well;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = ui.wellBorder;
   ctx.lineWidth = 2;
   ctx.stroke();
 }
@@ -74,15 +76,15 @@ export function drawWell(ctx, r, well, shown = () => undefined) {
         ctx.fillStyle = fill;
         ctx.fill();
       };
-      track(BAR, 'rgba(255, 255, 255, 0.25)');
+      track(BAR, ui.ink(0.25));
       const full = Math.min(1, shown(name) ?? meter) * BAR;
-      if (full > 1) track(full, warn ? '#ff5a5a' : '#5aa0ff');
+      if (full > 1) track(full, warn ? ui.warnBar : ui.accent());
     }
     ctx.font = NAME_FONT;
-    ctx.fillStyle = 'rgba(232, 236, 246, 0.6)';
+    ctx.fillStyle = ui.muted;
     ctx.fillText(name, r.x + PAD, y);
     ctx.font = VALUE_FONT;
-    ctx.fillStyle = warn ? '#ff8a8a' : '#e8ecf6';
+    ctx.fillStyle = warn ? ui.warn : ui.text;
     for (const line of lines) {
       ctx.fillText(line, r.x + well.valueX, y);
       y += ROW;

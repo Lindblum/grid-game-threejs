@@ -22,10 +22,11 @@
 //   sep:<char>             separator ('/', '+')
 
 import { drawMenuIcon } from './icons.js';
+import { ui } from './theme.js';
 
-const INK = '#e8ecf6';
-const MUTED = 'rgba(232,236,246,0.6)';
-const ACCENT = '#5aa0ff';
+// the keys' and buttons' faces, and their rims, under the theme's text
+const face = () => (ui.scheme === 'light' ? '#ffffff' : '#343b4a');
+const rim = () => (ui.scheme === 'light' ? ui.muted : '#aeb8c8');
 const XR_TINT = '#8e7cf0';
 const FONT = 'system-ui, -apple-system, Segoe UI, sans-serif';
 
@@ -40,7 +41,7 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function text(ctx, s, x, y, size, color = INK, weight = 600, align = 'center') {
+function text(ctx, s, x, y, size, color = ui.text, weight = 600, align = 'center') {
   ctx.font = `${weight} ${size}px ${FONT}`;
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -103,18 +104,18 @@ export function drawGlyph(ctx, token, x, cy, h) {
   ctx.lineWidth = lw;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.strokeStyle = INK;
-  ctx.fillStyle = INK;
+  ctx.strokeStyle = ui.text;
+  ctx.fillStyle = ui.text;
 
   switch (kind) {
     case 'key': {
       const kh = h * 0.82;
       rr(ctx, x + lw, cy - kh / 2, w - lw * 2, kh, h * 0.16);
-      ctx.fillStyle = '#343b4a';
+      ctx.fillStyle = face();
       ctx.fill();
-      ctx.strokeStyle = '#aeb8c8';
+      ctx.strokeStyle = rim();
       ctx.stroke();
-      text(ctx, a, cx, cy, h * 0.4, INK, 700);
+      text(ctx, a, cx, cy, h * 0.4, ui.text, 700);
       break;
     }
     case 'mouse': {
@@ -122,7 +123,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
       const mx = a === 'move' ? cx - mw / 2 : x + (w - mw) / 2;
       const my = cy - mh / 2;
       const splitY = my + mh * 0.42;
-      ctx.fillStyle = ACCENT;
+      ctx.fillStyle = ui.accent();
       if (a === 'L' || a === 'R') {
         ctx.save();
         rr(ctx, mx, my, mw, mh, mw * 0.48);
@@ -141,16 +142,16 @@ export function drawGlyph(ctx, token, x, cy, h) {
       if (a === 'M' || a === 'wheel') {
         const ww = mw * 0.22, wh = mh * 0.2;
         rr(ctx, mx + mw / 2 - ww / 2, my + mh * 0.12, ww, wh, ww / 2);
-        ctx.fillStyle = ACCENT;
+        ctx.fillStyle = ui.accent();
         ctx.fill();
         if (a === 'wheel') {
-          ctx.fillStyle = ACCENT;
+          ctx.fillStyle = ui.accent();
           tri(ctx, mx + mw + h * 0.02, my + mh * 0.08, 'u', h * 0.08);
           tri(ctx, mx + mw + h * 0.02, my + mh * 0.36, 'd', h * 0.08);
         }
       }
       if (a === 'move') {
-        ctx.fillStyle = ACCENT;
+        ctx.fillStyle = ui.accent();
         tri(ctx, mx - h * 0.2, cy + mh * 0.12, 'l', h * 0.1);
         tri(ctx, mx + mw + h * 0.2, cy + mh * 0.12, 'r', h * 0.1);
       }
@@ -167,10 +168,10 @@ export function drawGlyph(ctx, token, x, cy, h) {
       } else if (a === 'LB' || a === 'RB') {
         const bh = h * 0.5;
         rr(ctx, x + lw, cy - bh / 2, w - 2 * lw, bh, bh * 0.45);
-        ctx.fillStyle = '#343b4a';
+        ctx.fillStyle = face();
         ctx.fill();
         ctx.stroke();
-        text(ctx, a, cx, cy, h * 0.34, INK, 700);
+        text(ctx, a, cx, cy, h * 0.34, ui.text, 700);
       } else if (a === 'LT' || a === 'RT') {
         const tw = w - 2 * lw, th = h * 0.86, tx = x + lw, ty = cy - th / 2;
         ctx.beginPath();
@@ -180,14 +181,14 @@ export function drawGlyph(ctx, token, x, cy, h) {
         ctx.quadraticCurveTo(tx + tw, ty, tx + tw, ty + th * 0.35);
         ctx.lineTo(tx + tw, ty + th);
         ctx.closePath();
-        ctx.fillStyle = '#343b4a';
+        ctx.fillStyle = face();
         ctx.fill();
         ctx.stroke();
-        text(ctx, a, cx, cy + h * 0.08, h * 0.32, INK, 700);
+        text(ctx, a, cx, cy + h * 0.08, h * 0.32, ui.text, 700);
       } else if (a === 'start') {
         const bh = h * 0.52;
         rr(ctx, x + lw, cy - bh / 2, w - 2 * lw, bh, bh / 2);
-        ctx.fillStyle = '#343b4a';
+        ctx.fillStyle = face();
         ctx.fill();
         ctx.stroke();
         ctx.beginPath();
@@ -201,7 +202,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
         // two overlapping windows, like the Xbox View button
         const bh = h * 0.52;
         rr(ctx, x + lw, cy - bh / 2, w - 2 * lw, bh, bh / 2);
-        ctx.fillStyle = '#343b4a';
+        ctx.fillStyle = face();
         ctx.fill();
         ctx.stroke();
         ctx.lineWidth = lw * 0.8;
@@ -228,7 +229,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
         const s = h;
         const ox = x + (w - s * 0.9) / 2, oy = cy - s / 2;
         const P = (u, v) => [ox + u * s, oy + v * s];
-        ctx.strokeStyle = MUTED;
+        ctx.strokeStyle = ui.muted;
         ctx.beginPath(); // handle
         ctx.moveTo(...P(0.3, 0.35));
         ctx.lineTo(...P(0.25, 0.95));
@@ -251,18 +252,18 @@ export function drawGlyph(ctx, token, x, cy, h) {
           rr(ctx, ...P(0.16, 0.5), s * 0.16, s * 0.36, s * 0.07);
           ctx.fill();
         }
-        text(ctx, b || '', ...P(0.4, 0.66), h * 0.28, INK, 800);
+        text(ctx, b || '', ...P(0.4, 0.66), h * 0.28, ui.text, 800);
         break;
       }
       // thumbstick (gamepad or Touch)
       const side = kind === 'xr' ? b : a;
       const dir = kind === 'xr' ? parts[3] : b;
-      const tint = kind === 'xr' ? XR_TINT : ACCENT;
-      ctx.strokeStyle = '#aeb8c8';
+      const tint = kind === 'xr' ? XR_TINT : ui.accent();
+      ctx.strokeStyle = rim();
       ctx.beginPath();
       ctx.arc(cx, cy, h * 0.42, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#343b4a';
+      ctx.fillStyle = face();
       ctx.beginPath();
       ctx.arc(cx, cy, h * 0.22, 0, Math.PI * 2);
       ctx.fill();
@@ -277,7 +278,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
         text(ctx, `${side || ''}3`, cx, cy + h * 0.01, h * 0.22, '#ffffff', 800);
         break;
       }
-      text(ctx, side || '', cx, cy + h * 0.01, h * 0.24, INK, 800);
+      text(ctx, side || '', cx, cy + h * 0.01, h * 0.24, ui.text, 800);
       ctx.fillStyle = tint;
       const d = h * 0.33, ts = h * 0.07;
       for (const k of dirsOf(dir)) {
@@ -290,10 +291,10 @@ export function drawGlyph(ctx, token, x, cy, h) {
       const hi = new Set(dirsOf(a === 'lr' ? 'x' : a === 'ud' ? 'y' : 'any'));
       const arms = { u: [cx - arm / 2, cy - len, arm, len], d: [cx - arm / 2, cy, arm, len], l: [cx - len, cy - arm / 2, len, arm], r: [cx, cy - arm / 2, len, arm] };
       for (const [k, [ax, ay, aw, ah]] of Object.entries(arms)) {
-        ctx.fillStyle = hi.has(k) ? ACCENT : '#343b4a';
+        ctx.fillStyle = hi.has(k) ? ui.accent() : face();
         ctx.fillRect(ax, ay, aw, ah);
       }
-      ctx.strokeStyle = '#aeb8c8';
+      ctx.strokeStyle = rim();
       ctx.lineWidth = lw * 0.8;
       ctx.beginPath();
       ctx.moveTo(cx - arm / 2, cy - len); ctx.lineTo(cx + arm / 2, cy - len); ctx.lineTo(cx + arm / 2, cy - arm / 2);
@@ -307,15 +308,15 @@ export function drawGlyph(ctx, token, x, cy, h) {
     case 'hud': {
       const s = h * 0.8;
       rr(ctx, cx - s / 2, cy - s / 2, s, s, s * 0.2);
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillStyle = ui.ink(0.14);
       ctx.fill();
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = ui.strong;
       ctx.stroke();
-      drawMenuIcon(ctx, cx, cy, s * 0.85, '#ffffff'); // the gear
+      drawMenuIcon(ctx, cx, cy, s * 0.85, ui.strong); // the gear
       break;
     }
     case 'ray': {
-      ctx.strokeStyle = '#b5b8bd';
+      ctx.strokeStyle = rim();
       ctx.beginPath();
       ctx.moveTo(x + h * 0.12, cy + h * 0.3);
       ctx.lineTo(x + w - h * 0.15, cy - h * 0.25);
@@ -324,7 +325,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
       ctx.beginPath();
       ctx.arc(x + h * 0.12, cy + h * 0.3, h * 0.12, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = ui.strong;
       ctx.beginPath();
       ctx.arc(x + w - h * 0.15, cy - h * 0.25, h * 0.08, 0, Math.PI * 2);
       ctx.fill();
@@ -332,7 +333,7 @@ export function drawGlyph(ctx, token, x, cy, h) {
     }
     case 'crosshair': {
       const r = h * 0.3;
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = ui.accent();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.moveTo(cx - r * 1.5, cy); ctx.lineTo(cx - r * 0.5, cy);
@@ -343,10 +344,10 @@ export function drawGlyph(ctx, token, x, cy, h) {
       break;
     }
     case 'sep':
-      text(ctx, a, cx, cy, h * 0.4, MUTED, 500);
+      text(ctx, a, cx, cy, h * 0.4, ui.muted, 500);
       break;
     case 'text':
-      text(ctx, token.slice(5), x, cy, h * 0.36, MUTED, 500, 'left');
+      text(ctx, token.slice(5), x, cy, h * 0.36, ui.muted, 500, 'left');
       break;
   }
   ctx.restore();
@@ -368,7 +369,7 @@ export function drawCell(ctx, tokens, x, cy, h) {
 const cache = new Map();
 /** PNG data URL of a cell (for the DOM table); `h` is the rendered pixel height. */
 export function cellURL(tokens, h = 64) {
-  const k = tokens.join('|') + '@' + h;
+  const k = `${ui.id}|${tokens.join('|')}@${h}`;
   if (!cache.has(k)) {
     const cv = document.createElement('canvas');
     const ctx = cv.getContext('2d');
