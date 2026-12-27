@@ -7,6 +7,7 @@ import { HeldBodies } from './heldBodies.js';
 import { ControllerGuide } from './controllerGuide.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { STEP_FRACTION, World, arcPoint, excretedType, isSaveData, parseTemplate } from './world.js';
+import { createPadPicker } from './activePad.js';
 import { treeQuench, stepFlight, canStand, pathToward, mateChoices, startMate, stepEggs, stepSquirmies, stepSight, stepNimbus, stepSoloCreatures, stepDirt, stepGroups, stepRain, stepWater, stepMush, stepSink, stepFog, stepNimbusDrift, stepWood, creatureEat, creatureEatNearby, edibleNeighbors, excretableCells, nextSteppedCell, steppableCells } from './sim.js';
 import { BLOCK, BLOCK_COLORS, TOOL, TOOLS, isCreature } from './tools.js';
 import { debugSections } from './debugSections.js';
@@ -33,11 +34,13 @@ import { HeaderPlaque, lastWasTouch } from './headerLabel.js';
 import { PERFORMANCE_TOGGLE, getPerf, perfFrameEnd, perfFrameStart, performancePanel, setPerf, watchPerf } from './perf.js';
 import { stepCell } from './stepCell.js';
 import { THEMES, applyTheme, getTheme, subscribeTheme } from './theme.js';
-import { menuModel, focusCells, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, focusables, pageFocusables, sectionOf } from './menu.js';
+import { menuModel, focusCells, MENU_TOGGLE, displayName, SCREEN_STEREO_VIEWS, PAGE_SIZE, SPEED, BRIGHTNESS, TEXT_SIZE, XR_RESOLUTION, VOLUME, CAMERA_SPEED, GYRO_SENSITIVITY, VIBRATION, STEREO_DEPTH, STEREO_CONVERGENCE, BACKGROUNDS, XR_VIEWS, availableViews, parsePick, isDisabledChoice, cameraChoices, focusables, pageFocusables, sectionOf } from './menu.js';
 import { GazeDwell, GazeReticle, IDLE_DISTANCE } from './gaze.js';
 import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
 import { loadOptionsCookie, saveOptionsCookie } from './optionsCookie.js';
+import { ALLOW_CAMERAS, CAMERA_DEFAULTS, CAMERA_SLIDERS, CAMERA_TOGGLES } from '../eye/options.js';
+import { HeadTracker, turnStep } from '../eye/head.js';
 import { gyroName, gyroSupported, requestGyro, restoreGyro, subscribeGyro, takeGyro } from './gyro.js';
 import { listSaves, readSave, writeSave, normalizeSaveName, timestampName } from './saves.js';
 
@@ -267,7 +270,7 @@ export class Engine {
       showHealth: false, // Options → Display → Show Health: HP, Sate and Quench bars above every critter (healthBars.js)
       fog: true, // Options → Fog: Fog blocks are drawn (off: hidden, and the pointer passes through them)
       debugMode: false, // Options → Other → Debug: debug panel (HUD / XR tablet)
-      performanceOpen: false, // the Performance panel (perf.js), open or just its button; remembered
+      performanceOpen: false, // the Performance panel (perf.js), open or just its button; closed each time the page starts
       brightness: BRIGHTNESS.default, // Options → Display → Brightness: a multiplier on the scene's lights (setBrightness)
       xrResolution: XR_RESOLUTION.default, // Options → Display → XR Resolution: the headset's framebuffer scale (setXRResolution)
       xrResolutionActive: null, // the XR session's own (fixed when it starts), while in one
@@ -279,6 +282,12 @@ export class Engine {
       gyroTurning: false, // Options → Controls → Gyro Turning: a gamepad's gyro turns the camera too, beside the right stick (_gyroCamera)
       gyroSensitivity: GYRO_SENSITIVITY.default, // Options → Controls → Gyro Sensitivity: × how far it turns for a turn of the pad
       gyro: { supported: gyroSupported(), name: gyroName(), status: null }, // the pad whose gyro is read (gyro.js): WebHID there, its name once found, Gyro Controller's result
+      ...CAMERA_DEFAULTS, // Options → Controls: Camera, Head Tracking, Head Turning and the Camera Tracking panel's (eye/options.js)
+      cameras: [], // ...the webcams there are, and what went wrong asking for them (setTracking)
+      cameraError: null,
+      tracksHead: false, // ...Head Tracking and Head Turning at work: on, with a camera chosen, outside XR
+      turnsHead: false,
+      cameraPanel: false, // ...its panel's open (the game paused, Options closed)
       stereoDepth: STEREO_DEPTH.default, // Options → Display (3D views): × the eyes' separation (_stereoEyeSep)
       stereoConvergence: STEREO_CONVERGENCE.default, // Options → Display (3D views): the screen's distance, m (_setStereoFocus)
       vibration: VIBRATION.default, // Options → Accessibility → Vibration: the controllers' haptics, 0 (off) to 2 (_pulse; 1 as made)
@@ -418,7 +427,7 @@ export class Engine {
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['theme', 'musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'performanceOpen', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity'];
+  static OPTION_KEYS = ['theme', 'musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity', ...Object.keys(CAMERA_DEFAULTS)];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -438,12 +447,11 @@ export class Engine {
     console.info(`Debug mode ${on ? 'on' : 'off'}`);
   }
 
-  /** The Performance panel's button: opens or closes it, all else (a pause, an open menu) left as it is; remembered. */
+  /** The Performance panel's button: opens or closes it, all else (a pause, an open menu) left as it is. */
   togglePerformance() {
     playTick();
     this.setState({ performanceOpen: !this.state.performanceOpen });
     watchPerf(this.state.performanceOpen);
-    this._saveOptions();
   }
 
   /** The Performance panel's model (perf.js's, and the game's own rows), made afresh only as new figures come. */
@@ -498,14 +506,16 @@ export class Engine {
     // older cookies stored turns per minute (0–240); anything above the max multiplier is one of those
     if (typeof saved.speed === 'number') this.setSpeed(saved.speed > SPEED.max ? saved.speed / SPEED.turnsPerMinute : saved.speed);
     if (typeof saved.movementGuides === 'boolean' && !bool('directionGuides')) this.setState({ directionGuides: saved.movementGuides }); // (its old name)
-    for (const k of ['rain', 'creative', 'debugMode', 'performanceOpen', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
-    watchPerf(this.state.performanceOpen);
+    for (const k of ['rain', 'creative', 'debugMode', 'smoothRendering', 'antialias', 'vsync', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning']) if (bool(k)) this.setState({ [k]: saved[k] });
     if (THEMES.includes(saved.theme)) this.setTheme(saved.theme);
     if (typeof saved.textSize === 'number') this.setTextSize(saved.textSize);
     if (typeof saved.xrResolution === 'number') this.setXRResolution(saved.xrResolution);
     if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
     if (typeof saved.cameraSpeed === 'number') this.setCameraSpeed(saved.cameraSpeed);
     if (typeof saved.gyroSensitivity === 'number') this._setStepped('gyroSensitivity', saved.gyroSensitivity, GYRO_SENSITIVITY);
+    if (typeof saved.camera === 'string') this.setState({ camera: saved.camera });
+    for (const k of CAMERA_TOGGLES) if (bool(k)) this.setState({ [k]: saved[k] });
+    for (const [k, spec] of Object.entries(CAMERA_SLIDERS)) if (typeof saved[k] === 'number') this._setStepped(k, saved[k], spec);
     if (typeof saved.vibration === 'number') this.setVibration(saved.vibration);
     if (typeof saved.stereoDepth === 'number') this._setStepped('stereoDepth', saved.stereoDepth, STEREO_DEPTH);
     if (typeof saved.stereoConvergence === 'number') this._setStepped('stereoConvergence', saved.stereoConvergence, STEREO_CONVERGENCE);
@@ -1171,7 +1181,71 @@ export class Engine {
   // ---------------------------------------------------------------- game actions
   /** Whether Options is open (pausing the game; the Edit panel's focus pauses it too: state.editing). */
   isMenuOpen(s = this.state) {
-    return s.screen === 'playing' && s.paused && !s.editing;
+    return s.screen === 'playing' && s.paused && !s.editing && !s.cameraPanel;
+  }
+
+  // ---------------------------------------------------------------- Controls → Camera Tracking (eye/)
+  _head = new HeadTracker();
+  _tracker = null; // the webcam's, read each frame (EyeTracker, eye/tracker.js)
+  _lean = new THREE.Vector3(); // Head Tracking's, on camera.position now (world), while _leaning
+  _leaning = false;
+
+  /** App.jsx's useCameraTracking, as it changes: the cameras, home, and whether either feature is at work. */
+  setTracking({ tracker, home, cameras, cameraError, headTracking, headTurning }) {
+    this._tracker = tracker;
+    this._head.setHome(home);
+    this._head.setSmoothing(this.state.headSmoothing, this.state.eyeSmoothing);
+    if (!headTracking && !headTurning) this._head.reset();
+    this.setState({ cameras, cameraError, tracksHead: headTracking, turnsHead: headTurning });
+  }
+
+  /** The Camera Tracking panel, opened (Controls → Camera Tracking, or C): Options closes, the game paused till it's closed. */
+  openCameraPanel() {
+    const s = this.state;
+    if (s.screen !== 'playing' || s.inXR || !s.camera || s.cameraPanel) return;
+    this._cancelDeleteHold();
+    this.setState({ paused: true, editing: false, cameraPanel: true, dropdown: null });
+    if (!s.paused) playPause();
+  }
+
+  closeCameraPanel() {
+    if (!this.state.cameraPanel) return;
+    this.setState({ cameraPanel: false });
+    this.resume();
+  }
+
+  /** The camera back where its controls have it, Head Tracking's lean off (_leanCamera). */
+  _straighten() {
+    if (this._leaning) this.camera.position.sub(this._lean);
+    this._leaning = false;
+  }
+
+  /** Head Turning, as the gyro (_turnCamera); the head's read here, for _leanCamera too. */
+  _headCamera(dt) {
+    const s = this.state;
+    if (!s.tracksHead && !s.turnsHead) return;
+    this._head.read(this._tracker.latest);
+    if (!s.turnsHead) return;
+    const { yaw, pitch } = turnStep(this._head.turn(performance.now()), this.camera, dt, s.eyeSensitivity);
+    if (s.screen === 'playing' && !s.paused && (yaw || pitch)) this._turnCamera(yaw, pitch);
+  }
+
+  /** Head Tracking: the camera leaned by the head's offset from home, for this frame's picture, not into a block. */
+  _leanCamera(now, dt) {
+    const s = this.state;
+    const offset = s.tracksHead ? this._head.offset(dt) : null;
+    if (!offset) return;
+    const cam = this.camera, root = this.worldRoot;
+    this._lean.set(offset.x, offset.y, offset.z).multiplyScalar(0.01 * s.headParallax).applyQuaternion(cam.quaternion);
+    const from = root.worldToLocal(cam.position.clone()); // cm, lattice space
+    const to = root.worldToLocal(cam.position.clone().add(this._lean));
+    const away = from.clone().sub(root.worldToLocal(this.controls.target.clone()));
+    this.cameraCollider ??= new CameraCollider(this.world);
+    const { pos } = this.cameraCollider.resolve(from, to, now, Infinity, away, this._pov ? new Set(this._bodyOf(this._pov.creature)) : null);
+    this._lean.copy(root.localToWorld(pos)).sub(cam.position);
+    cam.position.add(this._lean);
+    cam.updateMatrixWorld();
+    this._leaning = true;
   }
 
   _startPlaying() {
@@ -1636,6 +1710,7 @@ export class Engine {
    */
   _startCreatureView(creature) {
     if (this._immersive) return;
+    this._straighten();
     // the camera flies in from where it is now (the reverse of the zoom out back to Observer),
     // turning from what it looks at now to the head as it goes
     const zoomIn = { pos: this.camera.position.clone(), up: this.camera.up.clone(), look: this._lookPoint(), t: 0 };
@@ -1664,6 +1739,7 @@ export class Engine {
   _endCreatureView({ zoomOut = false } = {}) {
     const p = this._pov;
     if (!p) return false;
+    this._straighten();
     this._pov = null;
     const { pos, target, up, minDistance } = p.saved;
     if (zoomOut) {
@@ -3021,8 +3097,11 @@ export class Engine {
     const pick = parsePick(id);
     if (pick) {
       if (isDisabledChoice(menuModel(s), id)) return; // a choice this device can't use
+      const camera = pick.id === 'camera' ? cameraChoices(s)[Number(pick.choice)]?.value : undefined;
+      if (camera === ALLOW_CAMERAS) return this.allowCameras?.(); // (the browser's prompt; the list stays open, to choose from once they're named)
       // a choice from a dropdown's list, which then closes
       this.setState({ dropdown: null });
+      if (pick.id === 'camera') return this.setState({ camera: camera ?? '' });
       if (pick.id === 'theme') return this.setTheme(pick.choice);
       if (pick.id === 'background') return this._setBackground(pick.choice);
       if (pick.id === 'materials') return this._setMaterials(pick.choice);
@@ -3031,7 +3110,7 @@ export class Engine {
       return;
     }
     // New, Theme, View Mode, Background and Materials open (or close) their dropdowns; any other button closes one
-    if (id === 'new' || id === 'theme' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
+    if (id === 'new' || id === 'camera' || id === 'theme' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
     if (s.dropdown) this.setState({ dropdown: null });
     if (id === 'load' || id === 'save') {
       this.setState({ menu: id, page: 0 });
@@ -3047,6 +3126,8 @@ export class Engine {
     if (id === 'controlCamera') return this.setState({ controlCameraInvert: !s.controlCameraInvert });
     if (id === 'gyroTurning') return this.setState({ gyroTurning: !s.gyroTurning });
     if (id === 'findGyro') return this.findGyro();
+    if (CAMERA_TOGGLES.includes(id)) return this.setState({ [id]: !s[id] });
+    if (id === 'calibrate') return this.openCameraPanel();
     if (id === 'ao') {
       const on = !s.ambientOcclusion;
       this.world.materials.uniforms.uAO.value = on ? 1 : 0;
@@ -3206,6 +3287,7 @@ export class Engine {
           ? { ...PHONE_AR_SESSION_INIT, domOverlay: { root: this._uiRoot } }
           : { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] },
       );
+      this._straighten();
       this._savedView = { pos: this.camera.position.clone(), target: this.controls.target.clone(), up: this.camera.up.clone() };
       this.renderer.xr.setReferenceSpaceType('local-floor');
       this.renderer.xr.setFramebufferScaleFactor(this.state.xrResolution); // (Options → Display → XR Resolution)
@@ -3329,6 +3411,7 @@ export class Engine {
     });
     unlockAudio();
     this._endCreatureView();
+    this._straighten();
     this._savedView = { pos: this.camera.position.clone(), target: this.controls.target.clone(), up: this.camera.up.clone() };
     this._xrMode = null;
     this.cameraFeed.failed = false; // try the camera again
@@ -4205,6 +4288,7 @@ export class Engine {
     } else {
       this.worldRoot.position.set(0, 0, 0);
       this.controls.target.set(0, 0, 0);
+      this._straighten();
       this.camera.position.copy(START_CAMERA);
       this.camera.up.set(0, 1, 0); // upright again (the trackball may have tipped it)
       this._camSafe = null; // a jump, not a move: no collision sweep from the old spot
@@ -5130,6 +5214,8 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- browser gamepad
+  _pickPad = createPadPicker();
+
   _pollBrowserGamepad(dt) {
     this._steerStick = null; // set again below while the left stick steers a creature
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : [];
@@ -5139,11 +5225,10 @@ export class Engine {
     const rightTouch = pads.find((p) => isTouch(p) && (p.hand === 'right' || /right/i.test(p.id)));
     if (rightTouch) this._touchStickTools(rightTouch);
     const others = pads.filter((p) => !isTouch(p));
-    const gp = others.find((p) => p.mapping === 'standard') || others[0];
-    if (!gp) return;
-    const pressed = gp.buttons.map((button) => button.pressed || button.value > 0.5);
-    const prev = this._padPrev || [];
-    this._padPrev = pressed;
+    const read = this._pickPad(others); // (the one last used, of several)
+    if (!read) return;
+    const { pad: gp, pressed, prev } = read;
+    if (this.state.cameraPanel) return; // (the Camera Tracking panel reads the pad itself)
     const edge = (i) => pressed[i] && !prev[i];
     if (prev[0] && !pressed[0] && this._deleteHold?.source === 'pad') {
       this._updateTarget();
@@ -5269,6 +5354,11 @@ export class Engine {
     const s = this.state;
     if (!s.gyroTurning || !s.gyro.name || s.screen !== 'playing' || s.paused || (!g.yaw && !g.pitch)) return;
     const k = s.gyroSensitivity * THREE.MathUtils.DEG2RAD;
+    this._turnCamera(g.yaw * k, g.pitch * k);
+  }
+
+  /** The camera orbited so it looks further left (`yaw` +) and up (`pitch` +), radians: the gyro's, and Head Turning's. */
+  _turnCamera(yaw, pitch) {
     const c = this.controls, cam = this.camera;
     const pov = this._pov?.desired ? this._pov : null;
     if (pov) cam.position.copy(pov.desired);
@@ -5276,7 +5366,7 @@ export class Engine {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const upv = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     // (yaw +: turned left; orbiting round the up axis the + way swings the view left. Pitch +: up; over the right axis, + looks up)
-    const turn = new THREE.Quaternion().setFromAxisAngle(upv, g.yaw * k).multiply(new THREE.Quaternion().setFromAxisAngle(right, g.pitch * k));
+    const turn = new THREE.Quaternion().setFromAxisAngle(upv, yaw).multiply(new THREE.Quaternion().setFromAxisAngle(right, pitch));
     off.applyQuaternion(turn);
     cam.up.copy(upv).applyQuaternion(turn);
     cam.position.copy(c.target).add(off);
@@ -5335,6 +5425,7 @@ export class Engine {
    */
   _canIdle() {
     const s = this.state;
+    if (s.tracksHead || s.cameraPanel) return false; // (the picture leans with the head, paused too)
     if (!s.paused || this._immersive || s.performanceOpen) return false; // (Performance open: its figures go on, paused too)
     if (this._padActive()) this.wake(); // (the gamepad works the menu: _pollBrowserGamepad)
     if (this._wakeFrames > 0) {
@@ -5372,6 +5463,7 @@ export class Engine {
     }
     const dt = Math.min(0.1, Math.max(0, (now - (this._lastTime ?? now)) / 1000));
     this._lastTime = now;
+    this._straighten(); // (Head Tracking's lean is on for the picture only: the controls go on from where they had the camera)
     // the scene clock only runs while the game does: pausing freezes the shaders' animation,
     // the revolving light, sliding blocks, eyes, wings and legs (World.time)
     const s0 = this.state;
@@ -5395,6 +5487,7 @@ export class Engine {
     if (!xr) {
       this._pollBrowserGamepad(dt);
       this._gyroCamera();
+      this._headCamera(dt);
       this._pollKeys(); // WASD / arrows: steer (or aim E / Q)
       this.controls.rotateSpeed = ROTATE_SPEED * this.state.cameraSpeed * this._cameraSign(); // mouse orbiting, at Camera Speed, inverted or not
       if (this._pov) this._updateCreatureView(sceneNow, dt);
@@ -5406,6 +5499,7 @@ export class Engine {
         this._collideCamera(now, dt);
         this._applyLookBlend(dt); // (just after leaving a creature's view: still turning to the origin)
       }
+      this._leanCamera(sceneNow, dt);
     }
     this._updateSeeThrough(sceneNow);
     this._updateActions();

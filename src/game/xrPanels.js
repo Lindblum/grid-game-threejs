@@ -445,6 +445,7 @@ function optionColumns(ctx, options, w) {
 
 /** What a menu button's right edge shows: an arrow to a submenu, or a dropdown's (or section's) chevron. */
 function trailingIcon(it) {
+  if (it.more) return 'more'; // (it opens a panel of its own)
   if (it.submenu) return 'forward';
   const open = (it.dropdown ?? it.section)?.open;
   if (open !== undefined) return open ? 'dropdownOpen' : 'dropdown';

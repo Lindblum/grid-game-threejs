@@ -23,7 +23,7 @@ export const lastWasTouch = () => touch;
 
 /**
  * The label's icons for engine state `s`, in threejs-ui's order: the View Mode; what the camera turns round
- * (Observer: the world, Orbit: Object; Critter: you, Orbit: User); the input last touched; Gyro Turning, while a pad's gyro turns it (Orbit
+ * (Observer: the world, Orbit: Object; Critter: you, Orbit: User); the input last touched; Gyro Turning, while a pad's gyro turns it; Head Turning, Head Tracking, while the camera's at it (Orbit
  * and Gyro windowed only: in XR the head is the camera); last the cells' shape, as in File → New.
  */
 export function headerIcons(s) {
@@ -32,6 +32,8 @@ export function headerIcons(s) {
     !s.inXR && (s.controlSchema === 'creature' ? 'orbitUser' : 'orbitObject'),
     INPUT_ICONS[s.inputDevice === 'mk' && s.touchInput ? 'touch' : s.inputDevice],
     !s.inXR && s.gyroTurning && s.gyro.name && 'gyroOn',
+    s.turnsHead && 'eyeOn',
+    s.tracksHead && 'headOn',
     GRID_ICONS[s.gridMode],
   ].filter(Boolean);
 }

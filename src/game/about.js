@@ -18,8 +18,8 @@ export const openLink = (id) => window.open(id.slice(LINK_PREFIX.length), '_blan
 export const aboutRows = (title) => [
   [title, 'A world of blocks on a grid, and the creatures living in it', 0],
   ['Version', commit ? `${version} (${commit}), ${date}` : `${version} (development)`, 0],
-  ['Built With', `three.js r${REVISION}, React ${REACT}, Lineicons`, 0],
+  ['Built With', `three.js r${REVISION}, React ${REACT}, MediaPipe, Lineicons`, 0],
   ['Source', SOURCE, 0],
-  ['Assets', 'Sky: ESO/S. Brunier (CC BY 4.0), recoloured', 0],
-  ['Privacy', 'Options are kept in a cookie in this browser. Worlds you save go to the computer running the game, and nowhere else', 0],
+  ['Assets', 'Sky: ESO/S. Brunier (CC BY 4.0), recoloured. Face model: MediaPipe (Google)', 0],
+  ['Privacy', 'Options are kept in a cookie in this browser. Worlds you save go to the computer running the game, and nowhere else. The camera, if you turn it on, is read on this device and never sent', 0],
 ];

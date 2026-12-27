@@ -1,5 +1,6 @@
 import { ABOUT_LINKS, LINK_PREFIX, aboutRows } from './about.js';
 import { CONTROL_SCHEMAS } from './controls.js';
+import { CAMERA_TOGGLES, cameraItems } from '../eye/options.js';
 import { GRIDS, GRID_IDS } from './grids.js';
 import { MATERIALS } from './geometry.js';
 import { PERFORMANCE_TOGGLE } from './perf.js';
@@ -377,6 +378,25 @@ function accessibilityItems(state) {
   ];
 }
 
+/** Controls → Camera's choices, in list order: [{ value, label, icon, title, disabled }] (eye/options.js). */
+export const cameraChoices = (state) => cameraItems(state, state, (choices) => choices)[0].dropdown;
+
+/**
+ * Options → Controls: Camera, Camera Tracking (its panel), Head Tracking and Head Turning (eye/options.js;
+ * the engine's _leanCamera and _turnCamera). `state.cameras`, `state.cameraError`: the webcams (useCameraTracking, in App.jsx).
+ */
+function trackingItems(state) {
+  const list = (choices, current) => ({
+    open: state.dropdown === 'camera',
+    options: choices.map(({ value, ...choice }, i) => ({ ...choice, id: `${PICK_PREFIX}camera:${i}`, selected: value === current })),
+  });
+  return cameraItems(state, state, list, { recentre: 'Set Home Position, in Camera Tracking' }).map((item) =>
+    state.inXR
+      ? { ...item, disabled: true, dropdown: undefined, title: 'Not in XR: the headset follows your head there' }
+      : { ...item, toggle: CAMERA_TOGGLES.includes(item.id) || undefined },
+  );
+}
+
 /**
  * Options → Controls: a gamepad's gyro turning the camera, beside the right stick (gyro.js), before
  * the Controls guide. `state.gyro`: { supported (WebHID), name (the connected pad, or null), status }.
@@ -419,6 +439,7 @@ function controlsItems(state) {
       disabled: !gyro.name || !state.gyroTurning || xr,
       title: !state.gyroTurning ? 'Turn Gyro Turning on first' : gyro.name ? 'How far the camera turns for a turn of the controller (100%: as far)' : 'No gyro found in a gamepad',
     },
+    ...trackingItems(state),
   ];
 }
 

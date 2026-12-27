@@ -51,6 +51,8 @@ as Truncated Octahedron. See `src/game/grids.js`.
 | Steer the selected critter | WASD (Shift: away) | Left stick (L3: away) | Left thumbstick (held in: away) |
 | Options (pauses) | Esc / Enter, or the gear (top left) | Start | The gear (Options, on the left controller), or Y |
 | View Mode: Normal / 3D: SBS (Half) | Alt+2 / Alt+3 | Options → Display | Options → Display |
+| Performance on / off | Alt+P, or the gauge | The gauge | The gauge |
+| Camera Tracking | C (a camera chosen) | Options → Controls | — |
 | Orbit / zoom / pan | Left- or right-drag / wheel / middle-drag | Right stick / LT, RT / D-pad | Grip blocks: one hand drags, both rotate and scale (a grip on nothing does nothing) |
 | Deselect | Right click (without dragging) | X | Select tool at empty space |
 | Move / dock a panel | — | — | Grip a panel to take it; let go near the other controller to dock it. Double-tap a grip at a panel: dock it there; at nothing: undock. Triple-tap: dock every undocked panel on that controller. While gripping a panel, a critter or the build, that hand's thumbstick up / down pushes it away / reels it in, and left / right turns the build about that controller's ray |
@@ -58,6 +60,10 @@ as Truncated Octahedron. See `src/game/grids.js`.
 
 With a critter selected, on the XR controllers: **B** consumes, **A** excretes (hold either and aim with the left thumbstick), **Y** wanders, **X** waits (gamepad: **Y** consumes, **B** excretes, **View** waits; hold Y or B and aim with the left stick; keyboard: **E** consumes, **Q** excretes, held with WASD / the arrows to aim). Controlling a critter, WASD, the arrows, the gamepad's left stick or the XR left thumbstick move it (relative to your view of it; held in: straight away from you). In XR, taking control zooms the build in 4× about the critter's head, and going back to Observer zooms it back out. Controlling it, the Select tool still sends it somewhere (click / trigger a cell); with a critter selected, clicking another critter selects that one instead (no dotted path is drawn to it), and Consume while pointing at one sends it to hunt that one down and eat it (if it eats that kind, like a Slither). Steering it, or Consume / Excrete, stops the walk.
 In the game, **Options → Controls** draws the input you last used (the mouse and the keys, a gamepad, or the XR controllers), each button labelled with what it does under the current control schema (Observer or Critter), as every threejs-ui project draws it. In XR, **Options → Accessibility → XR Control Guides** labels the controllers' own buttons and sticks the same way.
+
+### Camera Tracking
+
+The webcam as a control, windowed (`src/eye/`, threejs-ui's shared files; read on this device with MediaPipe's face landmarker, never sent). Options → Controls: **Camera** picks it; **Camera Tracking** (`C`) opens its panel, with the picture, Set Home Position and the finer settings; **Head Tracking** leans the view the way your head moves from home; **Head Turning** turns it the way you turn your face. Home is set in the panel. The game pauses while the panel's open, and the view doesn't lean into blocks.
 
 ## How it works
 

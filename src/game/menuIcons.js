@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GRIDS } from './grids.js';
 import { ui } from './theme.js';
+import { cameraIcons } from '../eye/icons.js';
 
 // Lineicons' gear-1 (regular), the gear the other apps (4d-viewer-threejs, …) use: six rounded
 // teeth round a ring, on a 24 × 25 grid; filled, the holes cut out (evenodd)
@@ -311,7 +312,24 @@ function themeIcon(name) {
   };
 }
 
+// Camera Tracking's icons (eye/icons.js, every project's): SVG strings on a 24 grid, drawn from their paths
+const cameraPaths = new Map(); // name -> [{ path, stroke, rule }], made on first use
+function cameraGlyph(ctx, name, s, cx, cy) {
+  if (!cameraPaths.has(name)) {
+    const tags = [...cameraIcons[name].matchAll(/<path\b[^>]*>/g)].map(([tag]) => tag);
+    cameraPaths.set(name, tags.map((tag) => ({ path: new Path2D(/\sd="([^"]+)"/.exec(tag)[1]), stroke: /\sstroke="/.test(tag), rule: /evenodd/.test(tag) ? 'evenodd' : 'nonzero' })));
+  }
+  const k = s / 24;
+  ctx.save();
+  ctx.translate(cx - 12 * k, cy - 12 * k);
+  ctx.scale(k, k);
+  ctx.lineWidth = 1.5;
+  for (const { path, stroke, rule } of cameraPaths.get(name)) stroke ? ctx.stroke(path) : ctx.fill(path, rule);
+  ctx.restore();
+}
+
 const DRAW = {
+  ...Object.fromEntries(['camera', 'calibrate', 'more', 'headOn', 'headOff', 'eyeOn', 'eyeOff'].map((name) => [name, (ctx, P, s, cx, cy) => cameraGlyph(ctx, name, s, cx, cy)])),
   theme: themeIcon('theme'),
   themeLight: themeIcon('themeLight'),
   themeDark: themeIcon('themeDark'),

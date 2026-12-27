@@ -330,6 +330,21 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   color: var(--muted);
 }
 
+/* the Camera Tracking panel (eye/camera.css: made for the other projects' .hud panels), as this game's side panels */
+.cam-layer { background: rgba(0, 0, 0, 0.25); }
+.hud.cam-panel { position: relative; display: flex; flex-direction: column; padding: var(--ui-panel-pad); overflow: hidden; background: var(--ui-panel-bg); border: 1px solid var(--ui-field-border); border-radius: var(--ui-panel-radius); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); user-select: none; }
+.cam-panel header { display: flex; align-items: center; gap: var(--ui-pad-x); margin-bottom: var(--ui-gap); flex: none; }
+.cam-panel h1 { flex: 1; margin: 0; font-size: calc(16px * var(--text-scale)); font-weight: 650; letter-spacing: 0.02em; }
+.cam-panel .hud-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--ui-ink) / 0.3) transparent; }
+.cam-panel button, .cam-panel .menu-slider { font: inherit; color: var(--text); background: var(--ui-field-bg); border: 1px solid var(--ui-field-border); }
+.cam-panel button { cursor: pointer; }
+.cam-panel button:hover:not(:disabled) { background: rgb(var(--ui-accent) / 0.3); border-color: rgb(var(--ui-accent) / 0.7); }
+.cam-panel button:disabled { opacity: 0.45; cursor: default; }
+.cam-panel .collapse { display: grid; place-items: center; width: var(--ui-field-h); height: var(--ui-field-h); padding: 0; border-radius: var(--ui-radius); flex: none; }
+.cam-panel .icon { display: flex; flex: none; }
+.cam-panel .icon svg { display: block; width: var(--ui-icon); height: var(--ui-icon); }
+.camera-toast { top: auto; bottom: 16px; margin: 0; }
+
 /* gamepad focus (after .accent so it wins) */
 .btn.focused, .slot.focused { background: rgb(var(--ui-accent) / 0.42); border-color: rgb(var(--ui-accent) / 0.9); outline: 2px solid rgb(var(--ui-accent)); outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */
 

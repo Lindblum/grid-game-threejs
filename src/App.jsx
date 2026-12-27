@@ -15,6 +15,10 @@ import { formatTime, headerIcons, headerTexts } from './game/headerLabel.js';
 import { getTheme } from './game/theme.js';
 import { playTick } from './game/audio.js';
 import { useViewKeys } from './viewKeys.js';
+import CameraPanel from './eye/CameraPanel.jsx';
+import HeadGuide from './eye/HeadGuide.jsx';
+import { useCameraTracking } from './eye/useCameraTracking.js';
+import { cameraPanel, useCameraKey } from './cameraPanel.js';
 import { PERFORMANCE_TOGGLE, getPerf, subscribePerf } from './game/perf.js';
 
 /** How far (px) a press may move before its release no longer counts as a click. */
@@ -108,21 +112,50 @@ function Overlay({ engine }) {
   // of the screen (see .eye in styles.css)
   const stereo = !s.inXR && ['sbs', 'sbsFull'].includes(s.screenView) ? s.screenView : null;
   useMirroredScroll(!!stereo);
-  // Alt + 2: Normal; Alt + 3: 3D: SBS (Half)
+  // Options → Controls → Camera Tracking: the camera, its panel, home (eye/useCameraTracking.js); the engine moves the view by it
+  const tracking = useCameraTracking({ app: 'grid-game', settings: s, inXR: s.inXR });
+  const { tracker, home, cameras, cameraError, headTracking, headTurning, allow, setOpen } = tracking;
+  useEffect(() => {
+    engine.allowCameras = allow;
+    engine.setTracking({ tracker, home, cameras, cameraError, headTracking, headTurning });
+  }, [engine, allow, tracker, home, cameras, cameraError, headTracking, headTurning, s.headSmoothing, s.eyeSmoothing]);
+  const panelOpen = s.cameraPanel && !s.inXR;
+  useEffect(() => setOpen(panelOpen), [setOpen, panelOpen]);
+  cameraPanel.open = panelOpen;
+  useCameraKey(s.screen !== 'playing' || s.inXR || !s.camera || panelOpen ? null : () => engine.openCameraPanel());
+  const camera = !s.inXR && (
+    <>
+      <HeadGuide guide={tracking.guide} sbs={stereo && (stereo === 'sbsFull' ? 'full' : 'half')} />
+      {tracking.open && panelOpen && (
+        <CameraPanel key={s.camera} tracker={tracker} settings={s} onSetting={(change) => engine.setState(change)} onClose={() => engine.closeCameraPanel()} />
+      )}
+      {tracking.error && !tracking.open && <p className="toast error camera-toast">Camera: {tracking.error}</p>}
+    </>
+  );
+  // Alt + 2: Normal; Alt + 3: 3D: SBS (Half); Alt + P: Performance
   useViewKeys({
     view: s.inXR ? 'hmd' : s.screenView,
-    views: s.views,
+    views: panelOpen ? [] : s.views,
     pick: (next) => {
       playTick();
       engine.selectView(next);
     },
+    performance: () => engine.togglePerformance(),
   });
-  if (!stereo) return <OverlayView engine={engine} s={s} />;
-  return ['left', 'right'].map((eye) => (
-    <div key={eye} className={`eye eye-${stereo} eye-${eye}`}>
-      <OverlayView engine={engine} s={s} />
-    </div>
-  ));
+  return (
+    <>
+      {!stereo ? (
+        <OverlayView engine={engine} s={s} />
+      ) : (
+        ['left', 'right'].map((eye) => (
+          <div key={eye} className={`eye eye-${stereo} eye-${eye}`}>
+            <OverlayView engine={engine} s={s} />
+          </div>
+        ))
+      )}
+      {camera}
+    </>
+  );
 }
 
 function OverlayView({ engine, s }) {
@@ -202,6 +235,7 @@ function MenuLabel({ text }) {
 
 /** What a menu button's right edge shows: an arrow to a submenu, or a dropdown's (or section's) chevron. */
 function trailingIcon(it) {
+  if (it.more) return 'more'; // (it opens a panel of its own)
   if (it.submenu) return 'forward';
   const open = (it.dropdown ?? it.section)?.open;
   if (open !== undefined) return open ? 'dropdownOpen' : 'dropdown';

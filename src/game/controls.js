@@ -118,10 +118,22 @@ const OBSERVER_CONTROLS = [
     xr: { g: ['text:—'], t: 'Options → Other → Debug' },
   },
   {
+    action: 'Camera Tracking',
+    mk: { g: ['key:C'], t: 'C: the Camera Tracking panel (a camera chosen in Options → Controls)' },
+    pad: { g: ['text:—'], t: 'Options → Controls → Camera Tracking' },
+    xr: { g: ['text:—'], t: 'Not in XR' },
+  },
+  {
     action: 'Direction guides',
     mk: { g: ['key:G'], t: 'G: Direction Guides on / off (the lines and dots showing where a critter can step, eat or excrete)' },
     pad: { g: ['text:—'], t: 'Options → Accessibility → Direction Guides' },
     xr: { g: ['text:—'], t: 'Options → Accessibility → Direction Guides' },
+  },
+  {
+    action: 'Performance on / off',
+    mk: { g: ['key:Alt', 'sep:+', 'key:P'], t: 'Alt + P: the Performance panel, opened or closed' },
+    pad: { g: ['text:—'], t: 'Its button, the gauge' },
+    xr: { g: ['text:—'], t: 'Its button, the gauge' },
   },
   {
     action: 'View Mode: Normal',
