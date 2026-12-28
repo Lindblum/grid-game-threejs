@@ -120,6 +120,9 @@ function Overlay({ engine }) {
     engine.allowCameras = allow;
     engine.setTracking({ tracker, home, cameras, cameraError, headTracking, headTurning });
   }, [engine, allow, tracker, home, cameras, cameraError, headTracking, headTurning, s.headSmoothing, s.eyeSmoothing]);
+  // the camera's trouble, at the foot of Options with the other errors (its panel, open, says it itself)
+  const cameraTrouble = tracking.open ? null : tracking.error || cameraError;
+  useEffect(() => engine.setState({ cameraTrouble }), [engine, cameraTrouble]);
   const gamepads = useGamepads(); // Options → Controls → Gamepad's list
   useEffect(() => engine.setState({ gamepads }), [engine, gamepads]);
   const panelOpen = s.cameraPanel && !s.inXR;
@@ -132,7 +135,6 @@ function Overlay({ engine }) {
       {tracking.open && panelOpen && (
         <CameraPanel key={s.camera} tracker={tracker} settings={s} onSetting={(change) => engine.setState(change)} onClose={() => engine.closeCameraPanel()} />
       )}
-      {tracking.error && !tracking.open && <p className="toast error camera-toast">Camera: {tracking.error}</p>}
     </>
   );
   // Alt + 2: Normal; Alt + 3: 3D: SBS (Half); Alt + P: Performance
@@ -964,6 +966,12 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
             )}
           </div>
         )}
+        {/* what's gone wrong (threejs-ui README, Errors): the game's own, then the camera's */}
+        {(s.menuError || s.cameraTrouble) && (
+          <p className="menu-error" role="alert">
+            {[s.menuError, s.cameraTrouble && `Camera: ${s.cameraTrouble}`].filter(Boolean).join('\n')}
+          </p>
+        )}
       </div>
     </aside>
   );
@@ -978,5 +986,5 @@ function Toast({ toast }) {
     return () => clearTimeout(t);
   }, [toast?.id]);
   if (!visible) return null;
-  return <div className={`toast ${visible.kind}`}>{visible.text}</div>;
+  return <div className="toast">{visible.text}</div>;
 }

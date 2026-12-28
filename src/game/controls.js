@@ -119,7 +119,7 @@ const OBSERVER_CONTROLS = [
   },
   {
     action: 'Camera Tracking',
-    mk: { g: ['key:C'], t: 'C: the Camera Tracking panel (a camera chosen in Options → Controls)' },
+    mk: { g: ['key:Alt', 'sep:+', 'key:C'], t: 'Alt + C: the Camera Tracking panel (a camera chosen in Options → Controls)' },
     pad: { g: ['text:—'], t: 'Options → Controls → Camera Tracking' },
     xr: { g: ['text:—'], t: 'Not in XR' },
   },

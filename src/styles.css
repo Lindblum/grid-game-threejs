@@ -311,7 +311,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
   border-radius: 12px; padding: 10px 16px; font-size: calc(14px * var(--text-scale));
   max-width: calc(100% - 32px); pointer-events: none;
 }
-.toast.error { border-color: var(--ui-warn-bar); color: var(--ui-warn); }
+.menu-error { margin: var(--ui-gap) 0 0; color: var(--ui-warn); font-size: calc(12px * var(--text-scale)); line-height: 1.45; white-space: pre-line; }
 
 /* the handheld XR view (phones without WebXR AR): tap anywhere to click, ✕ to leave */
 .cardboard { position: fixed; inset: 0; cursor: pointer; z-index: 4; } /* under the HUD (XR: Phone AR shows it) */
@@ -343,7 +343,6 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1b20
 .cam-panel .collapse { display: grid; place-items: center; width: var(--ui-field-h); height: var(--ui-field-h); padding: 0; border-radius: var(--ui-radius); flex: none; }
 .cam-panel .icon { display: flex; flex: none; }
 .cam-panel .icon svg { display: block; width: var(--ui-icon); height: var(--ui-icon); }
-.camera-toast { top: auto; bottom: 16px; margin: 0; }
 
 /* gamepad focus (after .accent so it wins) */
 .btn.focused, .slot.focused { background: rgb(var(--ui-accent) / 0.42); border-color: rgb(var(--ui-accent) / 0.9); outline: 2px solid rgb(var(--ui-accent)); outline-offset: -2px; } /* (physics-sandbox's [data-pad-focus]) */

@@ -331,6 +331,8 @@ export class Engine {
       inputDevice: 'mk',
       touchInput: false, // ...'mk' being a finger on a touch screen (the Header Label's icon)
       toast: null,
+      menuError: null, // what last went wrong, at the foot of Options (see toast)
+      cameraTrouble: null, // the webcam's, likewise (App.jsx)
       gamepadAim: false, // aiming with a gamepad (crosshair at screen centre)
       menuFocus: MENU_TOGGLE, // id of the menu item focused with the keys or the gamepad (the gear, as the page starts)
       dropdown: null, // the menu dropdown whose list is open ('new' | 'view' | 'background'), see menu.js
@@ -528,9 +530,12 @@ export class Engine {
     if (bool('fog')) this.setFog(saved.fog);
     if (bool('showHealth')) this.setShowHealth(saved.showHealth);
   }
+  /** Says `text`: at the top a moment; an error, at the foot of Options till the next thing's done (in XR both on the view, a moment). */
   toast(text, kind = 'info') {
-    if (kind === 'error') playError();
-    this.setState({ toast: { text, kind, id: ++this._toastId } });
+    if (kind === 'error') {
+      playError();
+      this.setState({ menuError: text });
+    } else this.setState({ toast: { text, id: ++this._toastId }, menuError: null });
     this._hudMessage = { text, until: performance.now() + 2200 };
   }
   /**
@@ -1205,7 +1210,7 @@ export class Engine {
     this.setState({ cameras, cameraError, tracksHead: headTracking, turnsHead: headTurning });
   }
 
-  /** The Camera Tracking panel, opened (Controls → Camera Tracking, or C): Options closes, the game paused till it's closed. */
+  /** The Camera Tracking panel, opened (Controls → Camera Tracking, or Alt + C): Options closes, the game paused till it's closed. */
   openCameraPanel() {
     const s = this.state;
     if (s.screen !== 'playing' || s.inXR || !s.camera || s.cameraPanel) return;
@@ -3102,6 +3107,7 @@ export class Engine {
   menuAction(id, arg) {
     if (id === MENU_TOGGLE) return this.toggleMenu(); // (the gear, lit with the keys or a pad)
     if (id === PERFORMANCE_TOGGLE) return this.togglePerformance();
+    if (this.state.menuError) this.setState({ menuError: null });
     const s = this.state;
     // New, Load-file and Save play their own sounds; everything else ticks.
     if (!/^(savenew|save:|load:|pick:new:)/.test(id)) playTick();

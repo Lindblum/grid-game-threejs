@@ -52,7 +52,7 @@ as Truncated Octahedron. See `src/game/grids.js`.
 | Options (pauses) | Esc / Enter, or the gear (top left) | Start | The gear (Options, on the left controller), or Y |
 | View Mode: Normal / 3D: SBS (Half) | Alt+2 / Alt+3 | Options → Display | Options → Display |
 | Performance on / off | Alt+P, or the gauge | The gauge | The gauge |
-| Camera Tracking | C (a camera chosen) | Options → Controls | — |
+| Camera Tracking | Alt+C (a camera chosen) | Options → Controls | — |
 | Orbit / zoom / pan | Left- or right-drag / wheel / middle-drag | Right stick / LT, RT / D-pad | Grip blocks: one hand drags, both rotate and scale (a grip on nothing does nothing) |
 | Deselect | Right click (without dragging) | X | Select tool at empty space |
 | Move / dock a panel | — | — | Grip a panel to take it; let go near the other controller to dock it. Double-tap a grip at a panel: dock it there; at nothing: undock. Triple-tap: dock every undocked panel on that controller. While gripping a panel, a critter or the build, that hand's thumbstick up / down pushes it away / reels it in, and left / right turns the build about that controller's ray |
@@ -63,7 +63,7 @@ In the game, **Options → Controls** draws the input you last used (the mouse a
 
 ### Camera Tracking
 
-The webcam as a control, windowed (`src/eye/`, threejs-ui's shared files; read on this device with MediaPipe's face landmarker, never sent). Options → Controls: **Camera** picks it; **Camera Tracking** (`C`) opens its panel, with the picture, Set Home Position and the finer settings; **Head Tracking** leans the view the way your head moves from home; **Head Turning** turns it with your face, and back, on top of where the controls point it. Home is set in the panel. The game pauses while the panel's open, and the view doesn't lean into blocks.
+The webcam as a control, windowed (`src/eye/`, threejs-ui's shared files; read on this device with MediaPipe's face landmarker, never sent). Options → Controls: **Camera** picks it; **Camera Tracking** (`Alt+C`) opens its panel, with the picture, Set Home Position and the finer settings; **Head Tracking** leans the view the way your head moves from home; **Head Turning** turns it with your face, and back, on top of where the controls point it. Home is set in the panel. The game pauses while the panel's open, and the view doesn't lean into blocks.
 
 ## How it works
 
