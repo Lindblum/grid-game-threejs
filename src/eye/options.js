@@ -2,8 +2,8 @@
 // Tracking (its panel), Head Tracking and Head Turning, with the finer settings' ranges, which only
 // the panel shows. No framework.
 
-/** Turn Multiplier: how fast the view turns toward where your face points (1: as it did). */
-export const EYE_SENSITIVITY = Object.freeze({ min: 0.05, max: 2, step: 0.05, default: 1 });
+/** Turn Multiplier: how far the view turns for the face's turn (1: as far). */
+export const TURN_MULTIPLIER = Object.freeze({ min: 0.25, max: 5, step: 0.25, default: 2 });
 /** Path Smoothing: how much the face's aim is steadied (more: steadier, slower to follow). */
 export const EYE_SMOOTHING = Object.freeze({ min: 0, max: 0.95, step: 0.05, default: 0.5 });
 /** Motion Multiplier: how far the camera moves for the head's move (1: as far). */
@@ -13,7 +13,7 @@ export const HEAD_SMOOTHING = Object.freeze({ min: 0, max: 0.95, step: 0.05, def
 
 /** The settings kept with the app's others: its toggles, its sliders ({ id: range }) and what each starts at. */
 export const CAMERA_TOGGLES = ['headTracking', 'headTurning'];
-export const CAMERA_SLIDERS = { headParallax: HEAD_PARALLAX, headSmoothing: HEAD_SMOOTHING, eyeSensitivity: EYE_SENSITIVITY, eyeSmoothing: EYE_SMOOTHING };
+export const CAMERA_SLIDERS = { headParallax: HEAD_PARALLAX, headSmoothing: HEAD_SMOOTHING, turnMultiplier: TURN_MULTIPLIER, eyeSmoothing: EYE_SMOOTHING };
 export const CAMERA_DEFAULTS = {
   camera: '', // (a deviceId; none: '')
   headTracking: false,
@@ -83,7 +83,7 @@ export function cameraItems(state, env, dropdown, { recentre = 'R3', key = 'C', 
       label: `Head Turning: ${onOff(turn)}`,
       icon: turn ? 'eyeOn' : 'eyeOff',
       disabled: none,
-      title: none ? NEEDS : `Like a gyro: the view turns the way you turn your face from home. ${turning ? `${turning}. ` : ''}${recentre}: the way you face now becomes home`,
+      title: none ? NEEDS : `The view turns with your face, and back as you face home again, on top of where the controls point it. ${turning ? `${turning}. ` : ''}${recentre}: the way you face now becomes home`,
     },
   ];
 }

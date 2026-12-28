@@ -40,7 +40,8 @@ import { PhoneStereo, PHONE_AR_SESSION_INIT } from './phoneStereo.js';
 import { CardboardRig, CameraFeed, enterCardboard, exitCardboard, isHeadsetBrowser, isPhone } from './cardboard.js';
 import { loadOptionsCookie, saveOptionsCookie } from './optionsCookie.js';
 import { ALLOW_CAMERAS, CAMERA_DEFAULTS, CAMERA_SLIDERS, CAMERA_TOGGLES } from '../eye/options.js';
-import { HeadTracker, turnStep } from '../eye/head.js';
+import { HeadTracker } from '../eye/head.js';
+import { turnCamera } from '../eye/turnCamera.js';
 import { gyroName, gyroSupported, requestGyro, restoreGyro, subscribeGyro, takeGyro } from './gyro.js';
 import { listSaves, readSave, writeSave, normalizeSaveName, timestampName } from './saves.js';
 
@@ -1188,6 +1189,7 @@ export class Engine {
   _head = new HeadTracker();
   _tracker = null; // the webcam's, read each frame (EyeTracker, eye/tracker.js)
   _lean = new THREE.Vector3(); // Head Tracking's, on camera.position now (world), while _leaning
+  _facing = new THREE.Quaternion(); // the camera's own, under Head Turning's turn, while _leaning
   _leaning = false;
 
   /** App.jsx's useCameraTracking, as it changes: the cameras, home, and whether either feature is at work. */
@@ -1214,20 +1216,27 @@ export class Engine {
     this.resume();
   }
 
-  /** The camera back where its controls have it, Head Tracking's lean off (_leanCamera). */
+  /** The camera back where its controls have it, Head Tracking's lean and Head Turning's turn off (_headCamera). */
   _straighten() {
-    if (this._leaning) this.camera.position.sub(this._lean);
+    if (this._leaning) {
+      this.camera.position.sub(this._lean);
+      this.camera.quaternion.copy(this._facing);
+    }
     this._leaning = false;
   }
 
-  /** Head Turning, as the gyro (_turnCamera); the head's read here, for _leanCamera too. */
-  _headCamera(dt) {
+  /** Head Tracking's lean and Head Turning's turn, over where the controls have the camera, for this frame's picture. */
+  _headCamera(now, dt) {
     const s = this.state;
     if (!s.tracksHead && !s.turnsHead) return;
     this._head.read(this._tracker.latest);
-    if (!s.turnsHead) return;
-    const { yaw, pitch } = turnStep(this._head.turn(performance.now()), this.camera, dt, s.eyeSensitivity);
-    if (s.screen === 'playing' && !s.paused && (yaw || pitch)) this._turnCamera(yaw, pitch);
+    const turn = s.turnsHead ? this._head.turning(dt, s.turnMultiplier) : null;
+    this._facing.copy(this.camera.quaternion);
+    this._lean.set(0, 0, 0);
+    this._leaning = true;
+    this._leanCamera(now, dt);
+    if (turn) turnCamera(this.camera, turn);
+    this.camera.updateMatrixWorld();
   }
 
   /** Head Tracking: the camera leaned by the head's offset from home, for this frame's picture, not into a block. */
@@ -1244,8 +1253,6 @@ export class Engine {
     const { pos } = this.cameraCollider.resolve(from, to, now, Infinity, away, this._pov ? new Set(this._bodyOf(this._pov.creature)) : null);
     this._lean.copy(root.localToWorld(pos)).sub(cam.position);
     cam.position.add(this._lean);
-    cam.updateMatrixWorld();
-    this._leaning = true;
   }
 
   _startPlaying() {
@@ -5357,7 +5364,7 @@ export class Engine {
     this._turnCamera(g.yaw * k, g.pitch * k);
   }
 
-  /** The camera orbited so it looks further left (`yaw` +) and up (`pitch` +), radians: the gyro's, and Head Turning's. */
+  /** The camera orbited so it looks further left (`yaw` +) and up (`pitch` +), radians: the gyro's. */
   _turnCamera(yaw, pitch) {
     const c = this.controls, cam = this.camera;
     const pov = this._pov?.desired ? this._pov : null;
@@ -5463,7 +5470,6 @@ export class Engine {
     }
     const dt = Math.min(0.1, Math.max(0, (now - (this._lastTime ?? now)) / 1000));
     this._lastTime = now;
-    this._straighten(); // (Head Tracking's lean is on for the picture only: the controls go on from where they had the camera)
     // the scene clock only runs while the game does: pausing freezes the shaders' animation,
     // the revolving light, sliding blocks, eyes, wings and legs (World.time)
     const s0 = this.state;
@@ -5482,12 +5488,12 @@ export class Engine {
     this._soundArrivals();
     this._updateStepMarkers();
     this._updateAimGuides();
+    this._straighten(); // (the head's lean and turn are for the picture only: the controls go on from where they had the camera)
     if (this.state.handheld) this.cardboard.update(); // the camera follows the phone
     const xr = this._immersive;
     if (!xr) {
       this._pollBrowserGamepad(dt);
       this._gyroCamera();
-      this._headCamera(dt);
       this._pollKeys(); // WASD / arrows: steer (or aim E / Q)
       this.controls.rotateSpeed = ROTATE_SPEED * this.state.cameraSpeed * this._cameraSign(); // mouse orbiting, at Camera Speed, inverted or not
       if (this._pov) this._updateCreatureView(sceneNow, dt);
@@ -5499,7 +5505,7 @@ export class Engine {
         this._collideCamera(now, dt);
         this._applyLookBlend(dt); // (just after leaving a creature's view: still turning to the origin)
       }
-      this._leanCamera(sceneNow, dt);
+      this._headCamera(sceneNow, dt);
     }
     this._updateSeeThrough(sceneNow);
     this._updateActions();

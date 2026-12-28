@@ -1,11 +1,11 @@
 /* The Camera Tracking panel and the head's outline (threejs-ui CAMERA.md); the fields themselves are the menu's own
    (.hud, .hud-body, .menu-btn, .menu-slider: the app's styles.css) */
 /* The panel: a menu panel (.hud) centred over the app, the menu's text sizes */
-.cam-layer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 12px; }
+.cam-layer { position: fixed; inset: 0; z-index: 50; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 12px; }
 .hud.cam-panel { /* (over .hud's own size, whichever stylesheet comes first) */
   width: var(--hud-width, min(1100px * var(--text-scale), 100%)); /* (room for three fields to a row) */
   max-width: 100%;
-  max-height: var(--hud-height, calc(100dvh - 24px));
+  max-height: min(var(--hud-height, 100dvh), 100dvh - 24px); /* (a size kept from a bigger window never outgrows this one: its corner stays in reach) */
   font-size: calc(14px * var(--text-scale));
 }
 .cam-panel .hud-body { display: flex; flex-direction: column; gap: var(--ui-gap); }
@@ -14,7 +14,7 @@
 .cam-picture {
   flex: none;
   align-self: center;
-  width: min(640px, 100%);
+  width: min(640px, 100%, 80dvh); /* (on a short window, room left for the fields) */
   height: auto !important;
   aspect-ratio: 16 / 9;
   min-width: 200px;

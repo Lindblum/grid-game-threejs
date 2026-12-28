@@ -63,7 +63,7 @@ In the game, **Options → Controls** draws the input you last used (the mouse a
 
 ### Camera Tracking
 
-The webcam as a control, windowed (`src/eye/`, threejs-ui's shared files; read on this device with MediaPipe's face landmarker, never sent). Options → Controls: **Camera** picks it; **Camera Tracking** (`C`) opens its panel, with the picture, Set Home Position and the finer settings; **Head Tracking** leans the view the way your head moves from home; **Head Turning** turns it the way you turn your face. Home is set in the panel. The game pauses while the panel's open, and the view doesn't lean into blocks.
+The webcam as a control, windowed (`src/eye/`, threejs-ui's shared files; read on this device with MediaPipe's face landmarker, never sent). Options → Controls: **Camera** picks it; **Camera Tracking** (`C`) opens its panel, with the picture, Set Home Position and the finer settings; **Head Tracking** leans the view the way your head moves from home; **Head Turning** turns it with your face, and back, on top of where the controls point it. Home is set in the panel. The game pauses while the panel's open, and the view doesn't lean into blocks.
 
 ## How it works
 

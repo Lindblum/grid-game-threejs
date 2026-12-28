@@ -9,7 +9,7 @@ import Icon from '../Icon.jsx';
 import { playTick } from '../sound.js';
 import { HeadTracker, offsetText } from './head.js';
 import { drawHeadPicture, headOutline } from './headPicture.js';
-import { EYE_SENSITIVITY, EYE_SMOOTHING, HEAD_PARALLAX, HEAD_SMOOTHING } from './options.js';
+import { EYE_SMOOTHING, HEAD_PARALLAX, HEAD_SMOOTHING, TURN_MULTIPLIER } from './options.js';
 import { CAMERA_FOV, headCheck, homePlace, loadHome, movesText, saveFov, saveHome } from './position.js';
 import { read, write } from './store.js';
 import './camera.css';
@@ -180,7 +180,7 @@ export default function CameraPanel({ tracker, settings, onSetting, onClose }) {
     };
   }, [tracker, head]);
 
-  const { headTracking, headParallax, headSmoothing, headTurning, eyeSensitivity, eyeSmoothing } = settings;
+  const { headTracking, headParallax, headSmoothing, headTurning, turnMultiplier, eyeSmoothing } = settings;
   const press = (change) => () => {
     playTick();
     onSetting(change);
@@ -255,16 +255,16 @@ export default function CameraPanel({ tracker, settings, onSetting, onClose }) {
               icon={headTurning ? 'eyeOn' : 'eyeOff'}
               label={`Head Turning: ${headTurning ? 'On' : 'Off'}`}
               onClick={press({ headTurning: !headTurning })}
-              title="The view turns the way you turn your face from home. The blue ring shows how far"
+              title="The view turns with your face, and back as you face home again. The blue ring shows how far"
             />
             <SliderField
               icon="calSpeed"
-              label={`Turn Multiplier: ${percent(eyeSensitivity)}`}
-              spec={EYE_SENSITIVITY}
-              value={eyeSensitivity}
+              label={`Turn Multiplier: ${percent(turnMultiplier)}`}
+              spec={TURN_MULTIPLIER}
+              value={turnMultiplier}
               disabled={!headTurning}
-              onChange={(v) => onSetting({ eyeSensitivity: v })}
-              title="Head Turning: how fast the view turns (more: quicker)"
+              onChange={(v) => onSetting({ turnMultiplier: v })}
+              title="Head Turning: how far the view turns for a turn of your face (100%: as far)"
             />
             <SliderField
               icon="calSmooth"
@@ -273,7 +273,7 @@ export default function CameraPanel({ tracker, settings, onSetting, onClose }) {
               value={eyeSmoothing}
               disabled={!headTurning}
               onChange={(v) => onSetting({ eyeSmoothing: v })}
-              title="Head Turning: how steadily the blue ring follows your face (more, steadier but slower to catch up; less, quicker but jittery)"
+              title="Head Turning: how steadily the view follows your face (more, steadier but slower to catch up; less, quicker but jittery)"
             />
           </div>
         </div>

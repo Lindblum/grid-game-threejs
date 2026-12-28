@@ -383,7 +383,7 @@ export const cameraChoices = (state) => cameraItems(state, state, (choices) => c
 
 /**
  * Options → Controls: Camera, Camera Tracking (its panel), Head Tracking and Head Turning (eye/options.js;
- * the engine's _leanCamera and _turnCamera). `state.cameras`, `state.cameraError`: the webcams (useCameraTracking, in App.jsx).
+ * the engine's _headCamera). `state.cameras`, `state.cameraError`: the webcams (useCameraTracking, in App.jsx).
  */
 function trackingItems(state) {
   const list = (choices, current) => ({

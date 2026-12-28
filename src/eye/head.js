@@ -3,8 +3,9 @@
 // it where the head is now.
 //   - Head Tracking (`offset`): how far the head is from home, steadied, in the view's terms (cm: x right,
 //     y up, z back, away from the screen); the app moves its camera by that.
-//   - Head Turning (`turn`, then `turnStep`): how far the face is turned from home's facing; the app
-//     turns its view by that.
+//   - Head Turning (`turning`): how far the view is turned for the face's turn from home's facing: a layer
+//     over the way the app's controls point its camera (turnCamera.js), not a step. The face held still
+//     holds the view still; the face home again, the view is where the controls have it.
 // Home's facing stands for the way to the screen, so the camera may sit anywhere and point any way: at
 // home you look at the screen, and a lean toward it is a lean in.
 
@@ -22,11 +23,11 @@ const MEDIAN_MORE = 2; // frames either side, at most
 const GLIDE_MORE_S = 0.1;
 const MIN_CUTOFF = 0.5; // Hz
 const BETA = 0.06;
-// Head Turning: the face turned this far (degrees) off home's facing is the view's edge
+// Head Turning: the face turned this far (degrees) off home's facing is ±1 (the panel's ring at the picture's edge)
 const TURN_ACROSS = 23.4;
 const TURN_UP = 13.7;
-const STILL = 0.06; // (a share of the half-view)
-const MAX_RATE = (120 * Math.PI) / 180; // per second
+const MOST_TURN = (60 * Math.PI) / 180; // the most the face is taken to turn, across or up
+const TURN_BACKLASH = (0.25 * Math.PI) / 180; // (as BACKLASH, for the face's angle)
 const FACING_S = 0.15; // the facing a new home takes, steadied over about this
 const STALE_MS = 400; // the face unseen this long: no turn
 
@@ -49,27 +50,20 @@ function offsetFrom(place, home) {
   return { x: -x, y, z: -z };
 }
 
+/** `shown` glided (`share` of the way, 0..1) after `target`, `held` being that less the backlash (`slack(k)`): a small shake moves nothing. */
+function follow(target, held, shown, slack, share) {
+  for (const k of Object.keys(target)) {
+    const b = slack(k);
+    if (target[k] - held[k] > b) held[k] = target[k] - b;
+    else if (held[k] - target[k] > b) held[k] = target[k] + b;
+    shown[k] += (held[k] - shown[k]) * share;
+  }
+}
+
 /** An offset in words: "3 cm left, 2 cm in", or "at home". */
 export function offsetText(o) {
   const part = (v, pos, neg) => (Math.abs(v) < 1 ? null : `${Math.round(Math.abs(v))} cm ${v > 0 ? pos : neg}`);
   return [part(o.x, 'right', 'left'), part(o.y, 'up', 'down'), part(o.z, 'back', 'in')].filter(Boolean).join(', ') || 'at home';
-}
-
-/**
- * Head Turning's step for a frame of `dt` seconds: { yaw, pitch } (radians) to add to the view's (yaw
- * grows to the left, pitch up, as three.js's). `turned`: HeadTracker's turn(), or null; `camera`: its
- * `fov` (degrees, up and down) and `aspect`. As a gyro would, the view turns the way the face does, at
- * a rate in step with how far off home that is; past a small still patch, so it can be held.
- * `multiplier`: Turn Multiplier; `settle`: the seconds to close most (63%) of the gap.
- */
-export function turnStep(turned, camera, dt, multiplier = 1, settle = 0.7) {
-  const mag = turned ? Math.hypot(turned.x, turned.y) : 0;
-  if (mag <= STILL) return { yaw: 0, pitch: 0 };
-  const k = (mag - STILL) / mag; // (the still patch taken off, smoothly)
-  const tanY = Math.tan((camera.fov * DEG) / 2);
-  const most = MAX_RATE * multiplier;
-  const step = (off) => Math.min(most, Math.max(-most, (off * multiplier) / settle)) * dt;
-  return { yaw: -step(Math.atan(turned.x * k * tanY * camera.aspect)), pitch: step(Math.atan(turned.y * k * tanY)) };
 }
 
 /**
@@ -146,6 +140,8 @@ export class HeadTracker {
     this.turns.reset();
     this.shown = { x: 0, y: 0, z: 0 };
     this.held = { x: 0, y: 0, z: 0 }; // (the target past the backlash)
+    this.shownTurn = { yaw: 0, pitch: 0 };
+    this.heldTurn = { yaw: 0, pitch: 0 };
   }
 
   /** R3 / the right button: where the head is next becomes home. */
@@ -171,14 +167,33 @@ export class HeadTracker {
     }
     const [x, y, z] = this.home.axes(forward);
     if (z > 0.1) {
-      const [sx, sy] = this.turns.filter([-x / z / Math.tan(TURN_ACROSS * DEG), y / z / Math.tan(TURN_UP * DEG)], t, this.turnSteadying);
-      this.turned = { x: Math.min(1, Math.max(-1, sx)), y: Math.min(1, Math.max(-1, sy)) };
+      const [sx, sy] = this.turns.filter([-x / z / Math.tan(TURN_ACROSS * DEG), y / Math.hypot(x, z) / Math.tan(TURN_UP * DEG)], t, this.turnSteadying);
+      this.turned = { x: sx, y: sy };
     }
   }
 
   /** Head Turning: how far the face is turned from home's facing, { x (right), y (up) }, ±1 at the view's edges; or null with no face at `now` (performance.now()). */
   turn(now) {
-    return now - this.seenAt < STALE_MS ? this.turned : null;
+    if (!this.turned || now - this.seenAt >= STALE_MS) return null;
+    const clamp = (v) => Math.min(1, Math.max(-1, v));
+    return { x: clamp(this.turned.x), y: clamp(this.turned.y) };
+  }
+
+  /**
+   * Head Turning: how far to turn the view from where the app's controls point it, { yaw (+: left), pitch
+   * (+: up) } (radians; give it to turnCamera), or null before a face is seen; a face lost, its last.
+   * `dt`, the frame's seconds; `multiplier`: Turn Multiplier (1: as far as the face); `steadier`: more
+   * jitter held back.
+   */
+  turning(dt, multiplier = 1, steadier = false) {
+    if (!this.turned) return null;
+    const limit = (a) => Math.min(MOST_TURN, Math.max(-MOST_TURN, a));
+    const target = {
+      yaw: limit(-Math.atan(this.turned.x * Math.tan(TURN_ACROSS * DEG))),
+      pitch: limit(Math.atan(this.turned.y * Math.tan(TURN_UP * DEG))),
+    };
+    follow(target, this.heldTurn, this.shownTurn, () => TURN_BACKLASH * (steadier ? 2 : 1), 1 - Math.exp(-dt / GLIDE_S));
+    return { yaw: this.shownTurn.yaw * multiplier, pitch: this.shownTurn.pitch * multiplier };
   }
 
   /** The head from home, unsteadied by the backlash, for words: { x, y, z } (cm), or null. */
@@ -196,13 +211,7 @@ export class HeadTracker {
     const near = Math.max(-0.7 * d, Math.min(0, NEAREST - d));
     const target = { x: clamp(o.x, -REACH, REACH), y: clamp(o.y, -REACH, REACH), z: clamp(o.z, near, Math.max(0, FARTHEST - d)) };
     const a = 1 - Math.exp(-dt / (GLIDE_S + GLIDE_MORE_S * this.smoothing));
-    const { held, shown } = this;
-    for (const k of ['x', 'y', 'z']) {
-      const b = BACKLASH[k] * (steadier ? 2 : 1);
-      if (target[k] - held[k] > b) held[k] = target[k] - b;
-      else if (held[k] - target[k] > b) held[k] = target[k] + b;
-      shown[k] += (held[k] - shown[k]) * a;
-    }
-    return { ...shown };
+    follow(target, this.held, this.shown, (k) => BACKLASH[k] * (steadier ? 2 : 1), a);
+    return { ...this.shown };
   }
 }
