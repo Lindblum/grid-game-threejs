@@ -18,6 +18,7 @@ import { useViewKeys } from './viewKeys.js';
 import CameraPanel from './eye/CameraPanel.jsx';
 import HeadGuide from './eye/HeadGuide.jsx';
 import { useCameraTracking } from './eye/useCameraTracking.js';
+import { useGamepads } from './gamepads.js';
 import { cameraPanel, useCameraKey } from './cameraPanel.js';
 import { PERFORMANCE_TOGGLE, getPerf, subscribePerf } from './game/perf.js';
 
@@ -119,6 +120,8 @@ function Overlay({ engine }) {
     engine.allowCameras = allow;
     engine.setTracking({ tracker, home, cameras, cameraError, headTracking, headTurning });
   }, [engine, allow, tracker, home, cameras, cameraError, headTracking, headTurning, s.headSmoothing, s.eyeSmoothing]);
+  const gamepads = useGamepads(); // Options → Controls → Gamepad's list
+  useEffect(() => engine.setState({ gamepads }), [engine, gamepads]);
   const panelOpen = s.cameraPanel && !s.inXR;
   useEffect(() => setOpen(panelOpen), [setOpen, panelOpen]);
   cameraPanel.open = panelOpen;

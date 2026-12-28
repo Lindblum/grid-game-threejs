@@ -8,6 +8,7 @@ import { ControllerGuide } from './controllerGuide.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { STEP_FRACTION, World, arcPoint, excretedType, isSaveData, parseTemplate } from './world.js';
 import { createPadPicker } from './activePad.js';
+import { AUTO, choosePad, chosenPads, padChoices } from '../gamepads.js';
 import { treeQuench, stepFlight, canStand, pathToward, mateChoices, startMate, stepEggs, stepSquirmies, stepSight, stepNimbus, stepSoloCreatures, stepDirt, stepGroups, stepRain, stepWater, stepMush, stepSink, stepFog, stepNimbusDrift, stepWood, creatureEat, creatureEatNearby, edibleNeighbors, excretableCells, nextSteppedCell, steppableCells } from './sim.js';
 import { BLOCK, BLOCK_COLORS, TOOL, TOOLS, isCreature } from './tools.js';
 import { debugSections } from './debugSections.js';
@@ -280,6 +281,8 @@ export class Engine {
       refraction: true, // Options → Refraction: Crystal and Water bend what's behind them, with Procedural materials (Off, or Simple / Solid: just see-through, cheaper)
       smoothRendering: false, // Options → Rendering: Smooth (clusters drawn as merged, smoothed bodies) or Blocky (default)
       cameraSpeed: CAMERA_SPEED.default, // Options → Accessibility → Camera Speed: a multiplier on the camera's turning
+      gamepad: AUTO, // Options → Controls → Gamepad: the one last used, or one chosen (gamepads.js)
+      gamepads: [], // ...those connected (App.jsx's useGamepads)
       gyroTurning: false, // Options → Controls → Gyro Turning: a gamepad's gyro turns the camera too, beside the right stick (_gyroCamera)
       gyroSensitivity: GYRO_SENSITIVITY.default, // Options → Controls → Gyro Sensitivity: × how far it turns for a turn of the pad
       gyro: { supported: gyroSupported(), name: gyroName(), status: null }, // the pad whose gyro is read (gyro.js): WebHID there, its name once found, Gyro Controller's result
@@ -428,7 +431,7 @@ export class Engine {
   }
 
   /** The settings the Options menu controls, as saved to the options cookie. */
-  static OPTION_KEYS = ['theme', 'musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gyroTurning', 'gyroSensitivity', ...Object.keys(CAMERA_DEFAULTS)];
+  static OPTION_KEYS = ['theme', 'musicVolume', 'soundVolume', 'background', 'materials', 'ambientOcclusion', 'speed', 'rain', 'creative', 'fog', 'showHealth', 'debugMode', 'smoothRendering', 'refraction', 'antialias', 'vsync', 'xrResolution', 'brightness', 'windowView', 'textSize', 'cameraSpeed', 'vibration', 'stereoDepth', 'stereoConvergence', 'controllerGuide', 'directionGuides', 'viewInternal', 'rightHudOpen', 'toolsOpen', 'observerCameraInvert', 'controlCameraInvert', 'gamepad', 'gyroTurning', 'gyroSensitivity', ...Object.keys(CAMERA_DEFAULTS)];
 
   /** Options → Accessibility → Direction Guides, or G while playing: on / off; remembered. */
   toggleDirectionGuides() {
@@ -514,6 +517,7 @@ export class Engine {
     if (typeof saved.brightness === 'number') this.setBrightness(saved.brightness);
     if (typeof saved.cameraSpeed === 'number') this.setCameraSpeed(saved.cameraSpeed);
     if (typeof saved.gyroSensitivity === 'number') this._setStepped('gyroSensitivity', saved.gyroSensitivity, GYRO_SENSITIVITY);
+    if (typeof saved.gamepad === 'string') this.setGamepad(saved.gamepad);
     if (typeof saved.camera === 'string') this.setState({ camera: saved.camera });
     for (const k of CAMERA_TOGGLES) if (bool(k)) this.setState({ [k]: saved[k] });
     for (const [k, spec] of Object.entries(CAMERA_SLIDERS)) if (typeof saved[k] === 'number') this._setStepped(k, saved[k], spec);
@@ -3109,6 +3113,7 @@ export class Engine {
       // a choice from a dropdown's list, which then closes
       this.setState({ dropdown: null });
       if (pick.id === 'camera') return this.setState({ camera: camera ?? '' });
+      if (pick.id === 'gamepad') return this.setGamepad(padChoices(s.gamepads)[Number(pick.choice)]?.value);
       if (pick.id === 'theme') return this.setTheme(pick.choice);
       if (pick.id === 'background') return this._setBackground(pick.choice);
       if (pick.id === 'materials') return this._setMaterials(pick.choice);
@@ -3116,8 +3121,8 @@ export class Engine {
       if (pick.id === 'new') return this.newScene(undefined, null, pick.choice); // New: a world in the grid mode picked
       return;
     }
-    // New, Theme, View Mode, Background and Materials open (or close) their dropdowns; any other button closes one
-    if (id === 'new' || id === 'camera' || id === 'theme' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
+    // New, Gamepad, Camera, Theme, View Mode, Background and Materials open (or close) their dropdowns; any other button closes one
+    if (id === 'new' || id === 'gamepad' || id === 'camera' || id === 'theme' || id === 'view' || id === 'background' || id === 'materials') return this.setState({ dropdown: s.dropdown === id ? null : id });
     if (s.dropdown) this.setState({ dropdown: null });
     if (id === 'load' || id === 'save') {
       this.setState({ menu: id, page: 0 });
@@ -5231,7 +5236,7 @@ export class Engine {
     const isTouch = (p) => p.mapping === 'xr-standard' || !!p.hand || /oculus|touch|meta/i.test(p.id);
     const rightTouch = pads.find((p) => isTouch(p) && (p.hand === 'right' || /right/i.test(p.id)));
     if (rightTouch) this._touchStickTools(rightTouch);
-    const others = pads.filter((p) => !isTouch(p));
+    const others = chosenPads().filter((p) => !isTouch(p)); // (Controls → Gamepad: all of them, or the one chosen)
     const read = this._pickPad(others); // (the one last used, of several)
     if (!read) return;
     const { pad: gp, pressed, prev } = read;
@@ -5335,6 +5340,12 @@ export class Engine {
       return;
     }
     if (edge(9) && s.paused) this.resume();
+  }
+
+  /** Options → Controls → Gamepad: `gamepad`, AUTO or one's key (gamepads.js); remembered. */
+  setGamepad(gamepad = AUTO) {
+    choosePad(gamepad);
+    this.setState({ gamepad });
   }
 
   /**
