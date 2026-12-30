@@ -13,6 +13,7 @@ import { debugSections } from './game/debugSections.js';
 import { GRAPH_SERIES, drawPopGraph } from './game/popGraph.js';
 import { formatTime, headerIcons, headerTexts } from './game/headerLabel.js';
 import { getTheme } from './game/theme.js';
+import { isToggle, switchState, toggleProps } from './game/toggle.js';
 import { playTick } from './game/audio.js';
 import { useViewKeys } from './viewKeys.js';
 import CameraPanel from './eye/CameraPanel.jsx';
@@ -107,12 +108,41 @@ function useMirroredScroll(on) {
   }, [on]);
 }
 
+const TWINS = '.btn, .slot, .resize-grip, .menu-well a';
+/**
+ * ...and what's pointed at in one eye's copy is lit in the other's: `data-twin` (styles.css). The gamepad's and the keys' `focused`
+ * is in both already. Looked at each frame, as the panels are drawn anew.
+ */
+function useMirroredLight(active) {
+  useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    const look = () => {
+      frame = requestAnimationFrame(look);
+      const eyes = [...document.querySelectorAll('.eye')].map((eye) => [...eye.querySelectorAll(TWINS)]);
+      if (eyes.length !== 2) return;
+      eyes.forEach((fields, k) => {
+        fields.forEach((field, i) => {
+          const twin = eyes[1 - k][i];
+          const light = twin?.matches(':hover') ? 'hover' : '';
+          if (light === (field.dataset.twin ?? '')) return;
+          if (light) field.dataset.twin = light;
+          else delete field.dataset.twin;
+        });
+      });
+    };
+    look();
+    return () => cancelAnimationFrame(frame); // (out of 3D: SBS, both copies go)
+  }, [active]);
+}
+
 function Overlay({ engine }) {
   const s = useSyncExternalStore(engine.subscribe, engine.getState);
   // View Mode → 3D: SBS: the page's UI is drawn for each eye too, a little in front
   // of the screen (see .eye in styles.css)
   const stereo = !s.inXR && ['sbs', 'sbsFull'].includes(s.screenView) ? s.screenView : null;
   useMirroredScroll(!!stereo);
+  useMirroredLight(!!stereo);
   // Options → Controls → Camera Tracking: the camera, its panel, home (eye/useCameraTracking.js); the engine moves the view by it
   const tracking = useCameraTracking({ app: 'grid-game', settings: s, inXR: s.inXR });
   const { tracker, home, cameras, cameraError, headTracking, headTurning, allow, setOpen } = tracking;
@@ -227,13 +257,17 @@ function CardboardOverlay({ split, onTap, onExit }) {
   );
 }
 
-/** "Name: Value": the name on the left, the value against the right edge. */
-function MenuLabel({ text }) {
+/** "Name: Value": the name on the left, the value against the right edge; `toggle`: an On or Off as a switch (game/toggle.js). */
+function MenuLabel({ text, toggle }) {
   const { name, value } = splitLabel(text);
   return (
     <span className="label">
       <span className="name">{name}</span>
-      {value && <span className="value">{value}</span>}
+      {value && (
+        <span className="value" data-switch={toggle ? switchState(value) : undefined}>
+          {value}
+        </span>
+      )}
     </span>
   );
 }
@@ -874,10 +908,11 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
         disabled={it.disabled}
         title={it.title}
         aria-expanded={(it.dropdown ?? it.section)?.open}
+        {...toggleProps(it)}
         onClick={blurThen(() => engine.menuAction(it.id))}
       >
         {it.icon && <img className="menu-icon" src={menuItemIconURL(it.icon)} alt="" draggable={false} />}
-        <MenuLabel text={it.label} />
+        <MenuLabel text={it.label} toggle={isToggle(it)} />
         {it.sub && <span className="sub">{it.sub}</span>}
         {trailingIcon(it) && <img className="menu-icon menu-arrow" src={menuItemIconURL(trailingIcon(it))} alt="" draggable={false} />}
       </button>

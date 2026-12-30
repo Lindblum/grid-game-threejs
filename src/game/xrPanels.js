@@ -18,6 +18,7 @@ const guideHeight = (section, w) => {
 };
 import { drawCell, cellWidth } from './inputIcons.js';
 import { subscribeTheme, ui } from './theme.js';
+import { drawSwitch, isToggle } from './toggle.js';
 
 /** Every XR panel's thickness: a slab this deep (m, in the world) behind its face (its corners rounded like the face's frame). */
 const PANEL_DEPTH_M = 0.01;
@@ -708,7 +709,12 @@ export class MenuPanel extends CanvasPanel {
     // "Name: Value": the name on the left, the value against the right edge
     const { name, value } = splitLabel(it.label);
     ctx.fillText(fit(ctx, name, right - tx), tx, y + bh / 2);
-    if (value) {
+    if (isToggle(it)) {
+      ctx.save();
+      if (it.disabled) ctx.globalAlpha *= 0.45;
+      drawSwitch(ctx, right, y + bh / 2, value === 'On');
+      ctx.restore();
+    } else if (value) {
       const room = right - tx - ctx.measureText(name).width - 30;
       ctx.textAlign = 'right';
       ctx.fillText(fit(ctx, value, room), right, y + bh / 2);

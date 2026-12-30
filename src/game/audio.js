@@ -7,10 +7,10 @@ const sound = (name) => `${import.meta.env.BASE_URL}sounds/${name}.wav`;
 const soilUrl = `${import.meta.env.BASE_URL}music/soil.wav`;
 
 let ctx = null;
-let soundVolume = 1; // Options → Accessibility → Sounds: 0 (off) to 1
-let muted = false; // (Sounds at 0)
+let soundVolume = 1; // Options → Accessibility → Volume: 0 (off) to 1
+let muted = false; // (Volume at 0)
 let master = null; // the output every sound goes to (a limiter in front of the speakers)
-let effects = null; // the sound effects' volume (Sounds), in front of `master`
+let effects = null; // the sound effects' volume (Volume), in front of `master`
 
 // ---------------------------------------------------------------- positional sound
 // Sounds from the game scene (not the menus) are placed where they happen (`at`: a position in
@@ -70,20 +70,20 @@ function outputAt(audioCtx, at) {
   return g;
 }
 
-/** Options → Accessibility → Sounds: the sound effects' volume, 0 (off) to 1. */
+/** Options → Accessibility → Volume: the sound effects' volume, 0 (off) to 1. */
 export function setSoundVolume(v) {
   soundVolume = Math.max(0, Math.min(1, v || 0));
   muted = soundVolume === 0;
   if (effects) effects.gain.value = soundVolume;
 }
 
-/** The audio context for sound effects: none while Sounds is off. */
+/** The audio context for sound effects: none while Volume is off. */
 function ac() {
   if (muted) return null;
   return audioContext();
 }
 
-/** The audio context (made on first use), whatever Sounds is set to (Music uses it too). */
+/** The audio context (made on first use), whatever Volume is set to (Music uses it too). */
 function audioContext() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;

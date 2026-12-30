@@ -259,7 +259,7 @@ export class Engine {
       paused: true, // the game opens on Options (its gear lit, threejs-ui) over a New scene, whose countdown starts as it's closed
       menu: 'main', // 'main' (Options) | 'load' | 'save' (Options → File)
       gridMode: gridMode(), // the world's grid mode (grids.js): chosen from New's dropdown, or by the save loaded
-      soundVolume: VOLUME.default, // Options → Accessibility → Sounds: 0 (off) to 1
+      soundVolume: VOLUME.default, // Options → Accessibility → Volume: 0 (off) to 1
       controlSchema: 'observer', // 'observer' (default) or 'creature' (R3 with a creature selected; the camera takes on its view): controls.js
       musicVolume: VOLUME.default, // Options → Accessibility → Music: 0 (off) to 1; plays while the game is running (quieter in the pause menu)
       gameTime: -COUNTDOWN_SECONDS, // whole seconds (turns) since New / Load; negative = countdown
@@ -2766,7 +2766,7 @@ export class Engine {
     this.setState({ graphView: view });
   }
 
-  /** Options → Accessibility → Music / Sounds: a volume, 0 (off) to 1, snapped to the slider's steps. */
+  /** Options → Accessibility → Music / Volume: a volume, 0 (off) to 1, snapped to the slider's steps. */
   _volume(v) {
     const n = Number(v);
     const raw = THREE.MathUtils.clamp(Number.isFinite(n) ? n : VOLUME.default, VOLUME.min, VOLUME.max);

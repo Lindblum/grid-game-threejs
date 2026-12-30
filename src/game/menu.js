@@ -41,7 +41,7 @@ export const BRIGHTNESS = Object.freeze({ min: 0.5, max: 2, step: 0.1, default: 
 /** Options → Display → XR Resolution: the headset's framebuffer scale (1 = the browser's recommended size; pixels drawn go with its square). */
 export const XR_RESOLUTION = Object.freeze({ min: 0.5, max: 1, step: 0.05, default: 1 });
 
-/** Options → Accessibility → Music and Sounds: a volume, 0% (off) to 100% in steps of 10%. */
+/** Options → Accessibility → Music and Volume (the sound effects'): a volume, 0% (off) to 100% in steps of 10%. */
 export const VOLUME = Object.freeze({ min: 0, max: 1, step: 0.1, default: 1 });
 
 /** Options → Accessibility → Camera Speed: a multiplier on how fast the camera turns (mouse and stick), 10% to 150%. */
@@ -292,6 +292,16 @@ function displayItems(state) {
         : 'Needs a 3D View Mode',
     },
     background(state),
+    { id: 'vsync', label: `VSync: ${state.vsync ? 'On' : 'Off'}`, icon: state.vsync ? 'vsyncOn' : 'vsyncOff', toggle: true },
+    {
+      id: 'xrResolution',
+      // (set when an XR session starts: a change shows from the next one)
+      label: `XR Resolution: ${Math.round(state.xrResolution * 100)}%${state.xrResolutionActive != null && state.xrResolution !== state.xrResolutionActive ? ' (on release)' : ''}`,
+      icon: 'xrResolution',
+      slider: { min: XR_RESOLUTION.min, max: XR_RESOLUTION.max, step: XR_RESOLUTION.step, value: state.xrResolution },
+      disabled: !state.inXR,
+      title: state.inXR ? "The headset's resolution: lower draws faster" : 'Needs an XR View Mode',
+    },
     {
       id: 'brightness',
       label: `Brightness: ${Math.round(state.brightness * 100)}%`,
@@ -316,21 +326,12 @@ function displayItems(state) {
       toggle: true,
       ...(state.antialias !== state.antialiasActive && { sub: 'on reload' }), // (fixed when the page loads)
     },
-    { id: 'vsync', label: `VSync: ${state.vsync ? 'On' : 'Off'}`, icon: state.vsync ? 'vsyncOn' : 'vsyncOff', toggle: true },
-    {
-      id: 'xrResolution',
-      // (set when an XR session starts: a change shows from the next one)
-      label: `XR Resolution: ${Math.round(state.xrResolution * 100)}%${state.xrResolutionActive != null && state.xrResolution !== state.xrResolutionActive ? ' (on release)' : ''}`,
-      icon: 'xrResolution',
-      slider: { min: XR_RESOLUTION.min, max: XR_RESOLUTION.max, step: XR_RESOLUTION.step, value: state.xrResolution },
-      disabled: !state.inXR,
-      title: state.inXR ? "The headset's resolution: lower draws faster" : 'Needs an XR View Mode',
-    },
   ];
 }
 
 /**
- * Options → Accessibility: the Music and Sounds volumes, the page UI's text size, the game's speed, how fast
+ * Options → Accessibility: the game's own settings first, then every project's (threejs-ui): the Volume (sound effects; Music above it),
+ * Vibration, Text Size and XR Control Guides. The game's: its speed, how fast
  * the camera turns, which way each camera orbits (Observer controls, and Creature controls: Normal or Invert),
  * Direction Guides (Creature controls' step lines and dots, aimed Eat / Excrete's; G) and View Internal (creatures'
  * inventories) on / off.
@@ -344,15 +345,6 @@ function accessibilityItems(state) {
     slider: { min: VOLUME.min, max: VOLUME.max, step: VOLUME.step, value: v },
   });
   return [
-    volume('music', 'Music', state.musicVolume, 'musicOn', 'musicOff'),
-    volume('sound', 'Sounds', state.soundVolume, 'soundOn', 'soundOff'),
-    {
-      id: 'textSize',
-      // (being dragged: the size it'll be, shown here only till it's let go)
-      label: `Text Size: ${Math.round((state.textSizeDragged ?? state.textSize) * 100)}%`,
-      icon: 'textSize',
-      slider: { min: TEXT_SIZE.min, max: TEXT_SIZE.max, step: TEXT_SIZE.step, value: state.textSizeDragged ?? state.textSize },
-    },
     {
       id: 'speed',
       label: `Speed: ${state.speed}x${state.speed === 0 ? ' (stopped)' : ''}`,
@@ -365,17 +357,26 @@ function accessibilityItems(state) {
       icon: 'cameraNormal',
       slider: { min: CAMERA_SPEED.min, max: CAMERA_SPEED.max, step: CAMERA_SPEED.step, value: state.cameraSpeed },
     },
+    camera('observerCamera', 'Observer Camera', state.observerCameraInvert),
+    camera('controlCamera', 'Control Camera', state.controlCameraInvert),
+    { id: 'directionGuides', label: `Direction Guides: ${state.directionGuides ? 'On' : 'Off'}`, icon: state.directionGuides ? 'guidesOn' : 'guidesOff', toggle: true },
+    { id: 'viewInternal', label: `View Internal: ${state.viewInternal ? 'On' : 'Off'}`, icon: state.viewInternal ? 'internalOn' : 'internalOff', toggle: true },
+    volume('music', 'Music', state.musicVolume, 'musicOn', 'musicOff'),
+    volume('sound', 'Volume', state.soundVolume, 'soundOn', 'soundOff'),
     {
       id: 'vibration',
       label: `Vibration: ${state.vibration > 0 ? `${Math.round(state.vibration * 100)}%` : 'Off'}`,
       icon: state.vibration > 0 ? 'vibrationOn' : 'vibrationOff',
       slider: { min: VIBRATION.min, max: VIBRATION.max, step: VIBRATION.step, value: state.vibration },
     },
-    camera('observerCamera', 'Observer Camera', state.observerCameraInvert),
-    camera('controlCamera', 'Control Camera', state.controlCameraInvert),
+    {
+      id: 'textSize',
+      // (being dragged: the size it'll be, shown here only till it's let go)
+      label: `Text Size: ${Math.round((state.textSizeDragged ?? state.textSize) * 100)}%`,
+      icon: 'textSize',
+      slider: { min: TEXT_SIZE.min, max: TEXT_SIZE.max, step: TEXT_SIZE.step, value: state.textSizeDragged ?? state.textSize },
+    },
     { id: 'controllerGuide', label: `XR Control Guides: ${state.controllerGuide ? 'On' : 'Off'}`, icon: state.controllerGuide ? 'controllerGuideOn' : 'controllerGuideOff', toggle: true },
-    { id: 'directionGuides', label: `Direction Guides: ${state.directionGuides ? 'On' : 'Off'}`, icon: state.directionGuides ? 'guidesOn' : 'guidesOff', toggle: true },
-    { id: 'viewInternal', label: `View Internal: ${state.viewInternal ? 'On' : 'Off'}`, icon: state.viewInternal ? 'internalOn' : 'internalOff', toggle: true },
   ];
 }
 
