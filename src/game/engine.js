@@ -112,7 +112,7 @@ const _povTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1,
 const _earPos = new THREE.Vector3(), _earFwd = new THREE.Vector3(), _earUp = new THREE.Vector3();
 const _earQuat = new THREE.Quaternion(), _earScale = new THREE.Vector3();
 /** Options → Background: Skybox: a 2:1 panorama wrapped all around the scene (loaded on first use). */
-const SKYBOX_URL = `${import.meta.env.BASE_URL}img/skybox.jpg`; // (public/img/)
+const SKYBOX_URL = `${import.meta.env.BASE_URL}img/space.jpg`; // (public/img/)
 const ORBIT_HEIGHT_CM = 100; // light 1 m above the scene
 const ORBIT_RADIUS_CM = 300; // 3 m radius
 const ORBIT_PERIOD_S = 60; // one revolution per minute
@@ -331,7 +331,7 @@ export class Engine {
       inputDevice: 'mk',
       touchInput: false, // ...'mk' being a finger on a touch screen (the Header Label's icon)
       toast: null,
-      menuError: null, // what last went wrong, at the foot of Options (see toast)
+      menuError: null, // what last went wrong, at the foot of the Performance panel (see toast)
       cameraTrouble: null, // the webcam's, likewise (App.jsx)
       gamepadAim: false, // aiming with a gamepad (crosshair at screen centre)
       menuFocus: MENU_TOGGLE, // id of the menu item focused with the keys or the gamepad (the gear, as the page starts)
@@ -530,7 +530,7 @@ export class Engine {
     if (bool('fog')) this.setFog(saved.fog);
     if (bool('showHealth')) this.setShowHealth(saved.showHealth);
   }
-  /** Says `text`: at the top a moment; an error, at the foot of Options till the next thing's done (in XR both on the view, a moment). */
+  /** Says `text`: at the top a moment; an error, at the foot of the Performance panel till the next thing's done (in XR both on the view, a moment). */
   toast(text, kind = 'info') {
     if (kind === 'error') {
       playError();
@@ -4377,7 +4377,7 @@ export class Engine {
           this._applyBackground();
         },
         undefined,
-        () => this.toast('Couldn’t load the skybox image (img/skybox.jpg)', 'error'),
+        () => this.toast('Couldn’t load the skybox image (img/space.jpg)', 'error'),
       );
     }
     return null;

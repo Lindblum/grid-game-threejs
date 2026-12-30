@@ -479,6 +479,12 @@ function PerformancePanel({ engine, s }) {
       {open && (
         <div className="side-body menu-items">
           {items.map((it) => <Well key={it.id} rows={it.well} />)}
+          {/* what's gone wrong (threejs-ui README, Errors): the game's own, then the camera's */}
+          {(s.menuError || s.cameraTrouble) && (
+            <p className="menu-error" role="alert">
+              {[s.menuError, s.cameraTrouble && `Camera: ${s.cameraTrouble}`].filter(Boolean).join('\n')}
+            </p>
+          )}
         </div>
       )}
     </aside>
@@ -1000,12 +1006,6 @@ function MenuBody({ engine, s, gear, panelRef, size, grip }) {
               </>
             )}
           </div>
-        )}
-        {/* what's gone wrong (threejs-ui README, Errors): the game's own, then the camera's */}
-        {(s.menuError || s.cameraTrouble) && (
-          <p className="menu-error" role="alert">
-            {[s.menuError, s.cameraTrouble && `Camera: ${s.cameraTrouble}`].filter(Boolean).join('\n')}
-          </p>
         )}
       </div>
     </aside>
